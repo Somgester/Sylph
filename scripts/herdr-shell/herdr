@@ -18,6 +18,8 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def main():
     executable = os.environ["SYLPH_REAL_HERDR"]
+    if Path(executable).resolve() == Path(__file__).resolve():
+        raise ValueError("Invalid Herdr executable.")
     if len(sys.argv) > 1 or os.environ.get("SYLPH_HERDR_SESSION_ID") or os.environ.get("HERDR_ENV") == "1":
         os.execv(executable, [executable, *sys.argv[1:]])
 
@@ -44,8 +46,8 @@ def main():
     environment = dict(os.environ, SYLPH_HERDR_SESSION_ID=session)
     for key in ("HERDR_SESSION", "HERDR_SOCKET_PATH", "HERDR_CLIENT_SOCKET_PATH"):
         environment.pop(key, None)
-    for key in ("HERDR_CONFIG_PATH", "XDG_CONFIG_HOME", "XDG_STATE_HOME"):
-        value = attachment["environment"][key]
+    for key in ("SYLPH_KIRO_CAPTURE_FILE", "HERDR_CONFIG_PATH", "XDG_CONFIG_HOME", "XDG_STATE_HOME"):
+        value = attachment["environment"].get(key)
         if value:
             environment[key] = value
         else:

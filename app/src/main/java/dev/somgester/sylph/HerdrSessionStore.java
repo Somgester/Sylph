@@ -94,13 +94,24 @@ final class HerdrSessionStore {
 
         List<Tab> forDirectory(Path directory) {
             Path folder = directory.toAbsolutePath().normalize();
-            return tabs.stream().filter(tab -> tab.directory().equals(folder))
+            return tabs.stream().filter(tab -> sameDirectory(tab.directory(), folder))
                     .sorted(java.util.Comparator.comparing(tab -> tab.herdrSessionId().equals(activeSessionId)))
                     .toList();
         }
 
         static State empty() {
             return new State(List.of(), null);
+        }
+    }
+
+    static boolean sameDirectory(Path first, Path second) {
+        if (first.equals(second)) {
+            return true;
+        }
+        try {
+            return Files.isSameFile(first, second);
+        } catch (IOException | SecurityException unavailable) {
+            return false;
         }
     }
 
@@ -176,6 +187,26 @@ final class HerdrSessionStore {
             return new State(loaded, nullableString(root.get("activeSessionId")));
         } catch (RuntimeException malformed) {
             throw new IOException("Cannot read Herdr session state; original file was kept.", malformed);
+        }
+    }
+
+    State update(java.util.function.UnaryOperator<State> change) throws IOException {
+        Path lockFile = file.resolveSibling(file.getFileName() + ".lock");
+        Files.createDirectories(file.getParent());
+        // Serialize trackers in the same JVM before taking the cross-process lock.
+        synchronized (HerdrSessionStore.class) {
+            try (var channel = FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                    var lock = channel.lock()) {
+                if (!lock.isValid()) {
+                    throw new IOException("Could not lock Herdr session state.");
+                }
+                State previous = load();
+                State next = change.apply(previous);
+                if (!next.equals(previous)) {
+                    save(next);
+                }
+                return next;
+            }
         }
     }
 

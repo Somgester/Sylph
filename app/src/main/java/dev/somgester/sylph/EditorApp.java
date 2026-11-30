@@ -104,6 +104,8 @@ public class EditorApp extends Application {
 
     private KiroSessionCapture kiroCapture;
 
+    private final String captureInstanceId = java.util.UUID.randomUUID().toString();
+
     private final class FileAction implements AutoCloseable {
 
         private final List<AutoSaveController.Suspension> suspensions = documents.stream()
@@ -490,7 +492,7 @@ public class EditorApp extends Application {
 
     void openLastHerdrTab(Path executable, Path directory, boolean inEditor) {
         TerminalWorkspace target = terminals;
-        herdrTabTracker().saved().whenComplete((saved, failure) -> Platform.runLater(() -> {
+        herdrTabTracker().savedFor(directory).whenComplete((matches, failure) -> Platform.runLater(() -> {
             if (terminals != target || target.isClosed()) {
                 return;
             }
@@ -498,7 +500,6 @@ public class EditorApp extends Application {
                 status.setText("Could not read saved Herdr sessions.");
                 return;
             }
-            var matches = saved.forDirectory(directory);
             try {
                 if (matches.isEmpty()) {
                     openHerdrTab(executable, herdrDescriptor(directory, inEditor, null));
@@ -536,10 +537,14 @@ public class EditorApp extends Application {
 
     private KiroSessionCapture herdrCapture() throws IOException {
         if (kiroCapture == null) {
-            kiroCapture = new KiroSessionCapture(herdrSessionFile().getParent().resolve("kiro-capture.json"),
+            kiroCapture = new KiroSessionCapture(captureDirectory().resolve(captureInstanceId + ".json"),
                     herdrTabTracker()::captured, this::attachHerdrFromShell);
         }
         return kiroCapture;
+    }
+
+    private Path captureDirectory() {
+        return herdrSessionFile().toAbsolutePath().getParent().resolve("kiro-capture");
     }
 
     private Map<String, String> herdrEnvironment(HerdrSessionStore.Tab descriptor) throws IOException {
@@ -549,17 +554,20 @@ public class EditorApp extends Application {
         environment.remove("HERDR_CLIENT_SOCKET_PATH");
         environment.remove("HERDR_ENV");
         Path launcher = herdrShellLauncher();
-        if (launcher != null && Files.isExecutable(launcher.resolve("kiro-cli"))) {
+        if (launcher != null && Files.isExecutable(launcher.resolve("kiro-cli"))
+                && TerminalSession.findOnPath("python3", environment.get("PATH"), System.getProperty("os.name"))
+                        != null) {
             environment.put("SYLPH_REAL_HERDR", herdrCliExecutable().toString());
             configureHerdrLaunchers(environment, launcher);
         }
-        environment.putAll(herdrCapture().environment());
+        environment.putAll(herdrCapture().sessionEnvironment(captureDirectory(), descriptor.herdrSessionId()));
         environment.put("SYLPH_HERDR_SESSION_ID", descriptor.herdrSessionId());
         return environment;
     }
 
     private void openHerdrTab(Path executable, HerdrSessionStore.Tab saved) throws IOException {
         var environment = herdrEnvironment(saved);
+        terminals.discardExitedHerdrTab(saved.herdrSessionId());
         terminals.open(saved.directory(), saved.inEditor(), "Herdr CLI", folder -> {
             var view = new TerminalView(new TerminalSession(folder,
                     List.of(executable.toString(), "--session", saved.herdrSessionId()), environment),
@@ -591,13 +599,13 @@ public class EditorApp extends Application {
                 result.complete(null);
                 return;
             }
-            herdrTabTracker().saved().whenComplete((saved, failure) -> Platform.runLater(() -> {
+            herdrTabTracker().savedFor(directory).whenComplete((matches, failure) -> Platform.runLater(() -> {
                 if (failure != null) {
                     result.completeExceptionally(failure);
                 } else if (result.isDone() || terminals != target || target.terminal(instance) != view) {
                     result.complete(null);
                 } else {
-                    attachHerdrFromShell(target, view, directory, saved.forDirectory(directory), result);
+                    attachHerdrFromShell(target, view, directory, matches, result);
                 }
             }));
         });
@@ -623,10 +631,12 @@ public class EditorApp extends Application {
                 return;
             }
             var environment = herdrEnvironment(descriptor);
+            target.discardExitedHerdrTab(descriptor.herdrSessionId());
             view.setHerdrSession(descriptor);
             target.selectHerdrSession(descriptor.herdrSessionId());
             resumeKiroInHerdr(executable, descriptor, environment, view);
             result.complete(new KiroSessionCapture.Attachment(descriptor.herdrSessionId(), Map.of(
+                    "SYLPH_KIRO_CAPTURE_FILE", environment.get("SYLPH_KIRO_CAPTURE_FILE"),
                     "HERDR_CONFIG_PATH", environment.getOrDefault("HERDR_CONFIG_PATH", ""),
                     "XDG_CONFIG_HOME", environment.getOrDefault("XDG_CONFIG_HOME", ""),
                     "XDG_STATE_HOME", environment.getOrDefault("XDG_STATE_HOME", ""))));
@@ -699,6 +709,8 @@ public class EditorApp extends Application {
                 && TerminalSession.findOnPath("python3", inherited.get("PATH"), os) != null) {
             try {
                 var environment = new java.util.HashMap<>(inherited);
+                environment.keySet().removeAll(List.of("SYLPH_HERDR_SESSION_ID", "HERDR_ENV",
+                        "HERDR_SESSION", "HERDR_SOCKET_PATH", "HERDR_CLIENT_SOCKET_PATH"));
                 environment.putAll(herdrCapture().environment());
                 environment.put("SYLPH_REAL_HERDR", executable.toString());
                 List<String> shell = TerminalSession.shell(environment, os);
@@ -724,11 +736,26 @@ public class EditorApp extends Application {
 
     Path herdrShellLauncher() {
         String launcher = System.getenv("SYLPH_HERDR_WRAPPER_DIR");
-        return launcher == null ? null : Path.of(launcher);
+        if (launcher != null) {
+            return Path.of(launcher);
+        }
+        try {
+            Path location = Path.of(EditorApp.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            Path bundled = location.resolveSibling("herdr/herdr-shell");
+            return Files.isDirectory(bundled) ? bundled : null;
+        } catch (java.net.URISyntaxException invalid) {
+            return null;
+        }
     }
 
     Path herdrCliExecutable() {
-        return TerminalSession.findOnPath("herdr", System.getenv("PATH"), System.getProperty("os.name"));
+        Path launcher = herdrShellLauncher();
+        String inherited = System.getenv("SYLPH_HERDR_WRAPPER_DIR");
+        return TerminalSession.findOnPath("herdr", System.getenv("PATH"), System.getProperty("os.name"),
+                candidate -> (launcher == null || !HerdrSessionStore.sameDirectory(candidate,
+                        launcher.toAbsolutePath().resolve("herdr")))
+                        && (inherited == null || !HerdrSessionStore.sameDirectory(candidate,
+                                Path.of(inherited).toAbsolutePath().resolve("herdr"))));
     }
 
     Path herdrCliProfile() {
@@ -1160,6 +1187,11 @@ public class EditorApp extends Application {
     private void closeResources(boolean closeAccount) {
         if (closeAccount && kiroCapture != null) {
             kiroCapture.close();
+            try {
+                Files.deleteIfExists(captureDirectory().resolve(captureInstanceId + ".json"));
+            } catch (IOException ignored) {
+                // This instance's path is never reused.
+            }
             kiroCapture = null;
         }
         if (closeAccount && herdrTabs != null) {

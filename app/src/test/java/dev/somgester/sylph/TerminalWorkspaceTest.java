@@ -252,6 +252,30 @@ class TerminalWorkspaceTest {
     }
 
     @Test
+    void exitedHerdrClientCanBeReopenedWithItsSavedId() throws Exception {
+        herdrCli = directory.resolve("herdr");
+        Files.writeString(herdrCli, "#!/bin/sh\nexit 1\n");
+        assertTrue(herdrCli.toFile().setExecutable(true));
+        create(true);
+        FxTestSupport.onFxThread(() -> {
+            app.openLastHerdrTab(herdrCli, directory, true);
+            return null;
+        });
+        FxTestSupport.await(() -> ((TabPane) scene.lookup("#editor-tabs")).getTabs().size() == 2);
+        var first = selected("#editor-tabs");
+        first.session().completion().get(5, TimeUnit.SECONDS);
+        FxTestSupport.onFxThread(() -> {
+            app.openLastHerdrTab(herdrCli, directory, true);
+            return null;
+        });
+        FxTestSupport.await(() -> {
+            var tabs = (TabPane) scene.lookup("#editor-tabs");
+            return tabs.getTabs().size() == 2 && tabs.getSelectionModel().getSelectedItem().getContent() != first;
+        });
+        assertEquals(first.herdrSession().herdrSessionId(), selected("#editor-tabs").herdrSession().herdrSessionId());
+    }
+
+    @Test
     void bareHerdrInExistingShellUsesItsCurrentFolderAndKeepsTheSameTab() throws Exception {
         org.junit.jupiter.api.Assumptions.assumeTrue(TerminalSession.findOnPath(
                 "python3", System.getenv("PATH"), System.getProperty("os.name")) != null);
@@ -261,7 +285,8 @@ class TerminalWorkspaceTest {
         assertTrue(herdrCli.toFile().setExecutable(true));
         create(true);
         Path folder = Files.createDirectory(directory.resolve("other"));
-        var saved = new HerdrSessionStore.Tab("sylph-shell", null, folder, false, HerdrCliTheme.DEFAULT);
+        Path alias = Files.createSymbolicLink(directory.resolve("alias"), folder);
+        var saved = new HerdrSessionStore.Tab("sylph-shell", null, alias, false, HerdrCliTheme.DEFAULT);
         var store = new HerdrSessionStore(app.herdrSessionFile());
         store.save(new HerdrSessionStore.State(List.of(saved), saved.herdrSessionId()));
         FxTestSupport.onFxThread(() -> {
@@ -276,10 +301,17 @@ class TerminalWorkspaceTest {
             TabPane tabs = (TabPane) scene.lookup("#editor-tabs");
             assertEquals(2, tabs.getTabs().size());
             assertEquals(saved.herdrSessionId(), view.herdrSession().herdrSessionId());
+            return null;
+        });
+        view.session().send("cd .. && herdr\r");
+        FxTestSupport.await(() -> store.load().tabs().size() == 2);
+        FxTestSupport.onFxThread(() -> {
+            TabPane tabs = (TabPane) scene.lookup("#editor-tabs");
             tabs.getTabs().remove(tabs.getSelectionModel().getSelectedItem());
             return null;
         });
-        FxTestSupport.await(() -> store.load().tabs().isEmpty());
+        FxTestSupport.await(() -> store.load().tabs().equals(List.of(new HerdrSessionStore.Tab(
+                saved.herdrSessionId(), null, folder, true, HerdrCliTheme.DEFAULT))));
     }
 
     @Test

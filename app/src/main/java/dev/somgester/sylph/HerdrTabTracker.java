@@ -77,18 +77,12 @@ final class HerdrTabTracker implements AutoCloseable {
                 return false;
             }
             try {
-                var state = store.load();
-                if (state.tabs().stream().noneMatch(tab -> tab.herdrSessionId().equals(id))) {
-                    return false;
-                }
-                var tabs = state.tabs().stream().map(tab -> tab.herdrSessionId().equals(id)
-                        ? tab.captured(pane, kiroId, directory)
-                        : tab).toList();
-                var next = new HerdrSessionStore.State(tabs, state.activeSessionId());
-                if (!next.equals(state)) {
-                    store.save(next);
-                }
-                return true;
+                var next = store.update(state -> {
+                    var tabs = state.tabs().stream().map(tab -> tab.herdrSessionId().equals(id)
+                            ? tab.captured(pane, kiroId, directory) : tab).toList();
+                    return new HerdrSessionStore.State(tabs, state.activeSessionId());
+                });
+                return next.tabs().stream().anyMatch(tab -> tab.herdrSessionId().equals(id));
             } catch (IOException | IllegalArgumentException | SecurityException failure) {
                 onFailure.accept("Could not record Kiro session. Existing session state was kept.");
                 throw new CompletionException(failure);
@@ -102,11 +96,7 @@ final class HerdrTabTracker implements AutoCloseable {
         }
         worker.execute(() -> {
             try {
-                var state = store.load();
-                var next = operation.apply(state);
-                if (!next.equals(state)) {
-                    store.save(next);
-                }
+                store.update(operation);
             } catch (IOException | IllegalArgumentException | SecurityException failure) {
                 onFailure.accept("Could not save Herdr tabs. Existing session state was kept.");
             }
@@ -125,6 +115,10 @@ final class HerdrTabTracker implements AutoCloseable {
                 throw new CompletionException(failure);
             }
         }, worker);
+    }
+
+    CompletableFuture<java.util.List<HerdrSessionStore.Tab>> savedFor(Path directory) {
+        return saved().thenApply(state -> state.forDirectory(directory));
     }
 
     @Override

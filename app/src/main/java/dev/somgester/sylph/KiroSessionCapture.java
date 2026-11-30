@@ -8,6 +8,11 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
+import java.nio.channels.OverlappingFileLockException;
+import java.nio.file.StandardOpenOption;
+import java.util.HashMap;
 import java.nio.file.Path;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
@@ -44,6 +49,8 @@ final class KiroSessionCapture implements AutoCloseable {
 
     private final Path connectionFile;
 
+    private final Map<Path, FileLock> sessionRoutes = new HashMap<>();
+
     KiroSessionCapture(Receiver receiver) throws IOException {
         this(null, receiver);
     }
@@ -63,7 +70,7 @@ final class KiroSessionCapture implements AutoCloseable {
         server.start();
         try {
             if (this.connectionFile != null) {
-                writeConnection();
+                writeConnection(this.connectionFile);
             }
         } catch (IOException | RuntimeException failure) {
             close();
@@ -137,7 +144,33 @@ final class KiroSessionCapture implements AutoCloseable {
                 "SYLPH_KIRO_CAPTURE_TOKEN", token);
     }
 
-    private void writeConnection() throws IOException {
+    Map<String, String> sessionEnvironment(Path directory, String sessionId) throws IOException {
+        Path route = directory.resolve(sessionId + ".json");
+        if (!sessionRoutes.containsKey(route)) {
+            Files.createDirectories(directory);
+            FileChannel channel = FileChannel.open(directory.resolve(sessionId + ".lock"),
+                    StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+            boolean registered = false;
+            try {
+                FileLock lock = channel.tryLock();
+                if (lock == null) {
+                    throw new IOException("This Herdr session is open in another Sylph window.");
+                }
+                writeConnection(route);
+                sessionRoutes.put(route, lock);
+                registered = true;
+            } catch (OverlappingFileLockException busy) {
+                throw new IOException("This Herdr session is open in another Sylph window.", busy);
+            } finally {
+                if (!registered) {
+                    channel.close();
+                }
+            }
+        }
+        return Map.of("SYLPH_KIRO_CAPTURE_FILE", route.toString());
+    }
+
+    private void writeConnection(Path connectionFile) throws IOException {
         if (Files.isSymbolicLink(connectionFile)) {
             throw new IOException("Session capture endpoint must be a regular file.");
         }
@@ -215,5 +248,14 @@ final class KiroSessionCapture implements AutoCloseable {
     public void close() {
         server.stop(0);
         worker.shutdownNow();
+        sessionRoutes.forEach((route, lock) -> {
+            var channel = lock.channel();
+            try (channel) {
+                Files.deleteIfExists(route);
+            } catch (IOException ignored) {
+                // A later owner can replace a stale endpoint.
+            }
+        });
+        sessionRoutes.clear();
     }
 }

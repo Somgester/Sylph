@@ -72,6 +72,11 @@ final class TerminalSession implements AutoCloseable {
     }
 
     static Path findOnPath(String program, String searchPath, String operatingSystem) {
+        return findOnPath(program, searchPath, operatingSystem, candidate -> true);
+    }
+
+    static Path findOnPath(String program, String searchPath, String operatingSystem,
+            java.util.function.Predicate<Path> accept) {
         if (searchPath == null) {
             return null;
         }
@@ -79,7 +84,8 @@ final class TerminalSession implements AutoCloseable {
         for (String entry : searchPath.split(java.util.regex.Pattern.quote(java.io.File.pathSeparator))) {
             try {
                 Path candidate = Path.of(entry).resolve(filename);
-                if (candidate.isAbsolute() && Files.isRegularFile(candidate) && Files.isExecutable(candidate)) {
+                if (candidate.isAbsolute() && Files.isRegularFile(candidate) && Files.isExecutable(candidate)
+                        && accept.test(candidate)) {
                     return candidate.normalize();
                 }
             } catch (java.nio.file.InvalidPathException ignored) {

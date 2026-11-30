@@ -168,7 +168,9 @@ Only Kiro processes launched inside a Sylph-owned Herdr session inherit the capt
 scope. The hook forwards only the exact session ID, tab identity, and directory;
 prompts, conversation contents, and credentials are not forwarded. A random local
 token protects an IPv4-loopback listener. Its current connection details live in
-private `.sylph/kiro-capture.json` (or the user-home fallback directory), so existing
+private files under `.sylph/kiro-capture/` (or the user-home fallback directory).
+Each Sylph window has its own shell endpoint, and each attached Herdr session has
+a stable endpoint owned by one window at a time. This lets existing
 Herdr shells can reconnect when Sylph creates a replacement listener. This file is
 also ignored by Git; it is separate from the saved tab/session references.
 Unknown or closed tabs cannot be added by hook events. Unrelated and nested-agent

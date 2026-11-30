@@ -99,7 +99,7 @@ final class HerdrKiroResume {
             var cwd = agent.has("foreground_cwd") && !agent.get("foreground_cwd").isJsonNull()
                     ? agent.get("foreground_cwd") : agent.get("cwd");
             if (agent.has("pane_id") && cwd != null && !cwd.isJsonNull()
-                    && Path.of(cwd.getAsString()).normalize().equals(directory.normalize())) {
+                    && HerdrSessionStore.sameDirectory(Path.of(cwd.getAsString()).normalize(), directory.normalize())) {
                 first = agent.get("pane_id").getAsString();
             }
         }

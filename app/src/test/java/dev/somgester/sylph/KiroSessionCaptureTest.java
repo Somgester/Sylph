@@ -21,6 +21,25 @@ class KiroSessionCaptureTest {
     Path directory;
 
     @Test
+    void sessionRoutesStayWithTheirOwnerAndCanBeReclaimedAfterExit() throws Exception {
+        KiroSessionCapture.Receiver receiver =
+                (id, kiro, cwd, pane) -> java.util.concurrent.CompletableFuture.completedFuture(true);
+        try (var second = new KiroSessionCapture(directory.resolve("second.json"), receiver)) {
+            Map<String, String> original;
+            try (var first = new KiroSessionCapture(directory.resolve("first.json"), receiver)) {
+                original = first.sessionEnvironment(directory, "sylph-first");
+                Path route = Path.of(original.get("SYLPH_KIRO_CAPTURE_FILE"));
+                String owner = Files.readString(route);
+                second.sessionEnvironment(directory, "sylph-second");
+                org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException.class,
+                        () -> second.sessionEnvironment(directory, "sylph-first"));
+                assertEquals(owner, Files.readString(route));
+            }
+            assertEquals(original, second.sessionEnvironment(directory, "sylph-first"));
+        }
+    }
+
+    @Test
     void exactIdsStayWithTheirOpenTabsEvenWhenBothUseSameFolder() throws Exception {
         var store = new HerdrSessionStore(directory.resolve("state.json"));
         try (var tracker = new HerdrTabTracker(store, message -> { });

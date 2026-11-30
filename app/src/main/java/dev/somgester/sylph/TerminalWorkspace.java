@@ -290,7 +290,21 @@ final class TerminalWorkspace extends SplitPane implements AutoCloseable {
 
     boolean hasHerdrSession(String id) {
         return terminals.values().stream().anyMatch(view -> view.herdrSession() != null
-                && view.herdrSession().herdrSessionId().equals(id));
+                && !view.session().completion().isDone() && view.herdrSession().herdrSessionId().equals(id));
+    }
+
+    void discardExitedHerdrTab(String id) {
+        for (TabPane pane : List.of(editors, panel)) {
+            for (Tab tab : List.copyOf(pane.getTabs())) {
+                TerminalView view = terminals.get(tab);
+                if (view != null && view.session().completion().isDone() && view.herdrSession() != null
+                        && view.herdrSession().herdrSessionId().equals(id)) {
+                    terminals.remove(tab);
+                    view.close();
+                    pane.getTabs().remove(tab);
+                }
+            }
+        }
     }
 
     TerminalView terminal(String instanceId) {
@@ -309,7 +323,8 @@ final class TerminalWorkspace extends SplitPane implements AutoCloseable {
         for (TabPane pane : List.of(editors, panel)) {
             for (Tab tab : pane.getTabs()) {
                 TerminalView view = terminals.get(tab);
-                if (view != null && view.herdrSession() != null && view.herdrSession().herdrSessionId().equals(id)) {
+                if (view != null && !view.session().completion().isDone() && view.herdrSession() != null
+                        && view.herdrSession().herdrSessionId().equals(id)) {
                     if (pane == panel) {
                         showPanel();
                     }
@@ -346,9 +361,6 @@ final class TerminalWorkspace extends SplitPane implements AutoCloseable {
         view.setOnHerdrChanged((previous, current) -> {
             if (closed || !terminals.containsKey(tab)) {
                 return;
-            }
-            if (previous != null && !previous.herdrSessionId().equals(current.herdrSessionId())) {
-                onHerdrRemoved.accept(previous.herdrSessionId());
             }
             onHerdrOpened.accept(current);
         });

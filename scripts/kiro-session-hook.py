@@ -60,20 +60,26 @@ def capture():
     url = os.environ.get("SYLPH_KIRO_CAPTURE_URL", "")
     token = os.environ.get("SYLPH_KIRO_CAPTURE_TOKEN", "")
     tab = os.environ.get("SYLPH_HERDR_SESSION_ID", "")
-    if endpoint and tab:
+    if not tab:
+        return
+    if not re.fullmatch(r"sylph-[a-z0-9][a-z0-9_-]{0,57}", tab):
+        raise ValueError("Invalid Sylph tab identifier.")
+    if endpoint:
         path = Path(endpoint)
+        if path.name == "kiro-capture.json":
+            route = path.parent / "kiro-capture" / (tab + ".json")
+            if route.exists():
+                path = route
         if path.is_symlink() or not path.is_file() or path.stat().st_size > 4096:
             return
         connection = json.loads(path.read_text())
         url, token = connection["SYLPH_KIRO_CAPTURE_URL"], connection["SYLPH_KIRO_CAPTURE_TOKEN"]
-    if not url or not token or not tab:
+    if not url or not token:
         return
     parsed = urlsplit(url)
     if (parsed.scheme != "http" or parsed.hostname != "127.0.0.1" or not parsed.port
             or parsed.path != "/session" or parsed.username or parsed.password or parsed.query or parsed.fragment):
         raise ValueError("Invalid Sylph session endpoint.")
-    if not re.fullmatch(r"sylph-[a-z0-9][a-z0-9_-]{0,57}", tab):
-        raise ValueError("Invalid Sylph tab identifier.")
     raw = sys.stdin.buffer.read(65537)
     if len(raw) > 65536:
         raise ValueError("Session event is too large.")
