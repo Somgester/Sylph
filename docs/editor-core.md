@@ -235,11 +235,14 @@ Open **Show Canvas Preview**, then select **Edit in Canvas** in the right pane.
 The preview starts read-only every time it opens. While editing is enabled, typing,
 Enter, Backspace, and Delete use the same document, selection, undo history,
 and autosave path as the source editor. Use the normal undo shortcut in either pane.
-Select **Edit in Canvas** again to return to read-only mode.
+Arrow keys move the caret, Shift extends selection, and Home and End move to line
+boundaries. Standard copy, cut, paste, and select-all shortcuts work in edit mode.
+Input method composition appears at the caret and enters the shared document when
+committed. Select **Edit in Canvas** again to return to read-only mode.
 
 ## Next review chunks
 
-1. Add Canvas keyboard navigation, clipboard and IME support, and accessibility.
+1. Add native Canvas accessibility and verify input methods on desktop platforms.
 2. Connect highlighting and language features to the Canvas before replacing RichTextFX.
 
 These remain follow-up changes.

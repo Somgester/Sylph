@@ -100,7 +100,7 @@ final class EditorEditMenu extends Menu {
     }
 
     private boolean enabled(Action action) {
-        if (editor != null && target instanceof EditorCanvasPreview) {
+        if (editor != null && target instanceof EditorCanvasPreview preview && !preview.editingEnabled()) {
             return action == Action.COPY && !editor.area().getSelectedText().isEmpty();
         }
         if (target instanceof TerminalView terminal) {
@@ -111,7 +111,7 @@ final class EditorEditMenu extends Menu {
                 default -> false;
             };
         }
-        if (editor != null && target == editor.area()) {
+        if (editor != null && (target == editor.area() || target instanceof EditorCanvasPreview)) {
             boolean editable = !session.editingBlockedProperty().get();
             boolean selected = !editor.area().getSelectedText().isEmpty();
             return switch (action) {
@@ -143,7 +143,7 @@ final class EditorEditMenu extends Menu {
         if (!enabled(action)) {
             return;
         }
-        if (target instanceof EditorCanvasPreview) {
+        if (target instanceof EditorCanvasPreview preview && !preview.editingEnabled()) {
             editor.area().copy();
         } else if (target instanceof TerminalView terminal) {
             switch (action) {
@@ -152,7 +152,7 @@ final class EditorEditMenu extends Menu {
                 case SELECT_ALL -> terminal.selectAll();
                 default -> { }
             }
-        } else if (editor != null && target == editor.area()) {
+        } else if (editor != null && (target == editor.area() || target instanceof EditorCanvasPreview)) {
             switch (action) {
                 case UNDO -> editor.area().undo();
                 case REDO -> editor.area().redo();
@@ -160,6 +160,9 @@ final class EditorEditMenu extends Menu {
                 case COPY -> editor.area().copy();
                 case PASTE -> editor.area().paste();
                 case SELECT_ALL -> editor.area().selectAll();
+            }
+            if (target instanceof EditorCanvasPreview preview) {
+                preview.followCaret();
             }
         } else if (target instanceof TextInputControl input) {
             switch (action) {

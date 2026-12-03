@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import javafx.animation.AnimationTimer;
+import javafx.geometry.Point2D;
 import javafx.geometry.VPos;
 import javafx.scene.Cursor;
 import javafx.scene.canvas.Canvas;
@@ -92,6 +93,8 @@ final class EditorCanvas extends Region {
 
     // Grow lazily as rows are visited; content edits invalidate the learned extent.
     private double knownWidth;
+
+    private String composition = "";
 
     private Color background = Color.web("#0f172a");
 
@@ -316,6 +319,26 @@ final class EditorCanvas extends Region {
         requestLayout();
     }
 
+    double caretX(Position position) {
+        return metrics.caretX(document.lineText(position.line()), position.column());
+    }
+
+    int columnAt(int line, double x) {
+        return metrics.columnAt(document.lineText(line), x);
+    }
+
+    void setComposition(String text) {
+        composition = text;
+        requestLayout();
+    }
+
+    Point2D inputLocation(Position position, int offset) {
+        double gutterWidth = metrics.measure(Integer.toString(document.lineCount())) + 16;
+        double left = gutterWidth + 8 + caretX(position) - scrollX;
+        double prefixWidth = metrics.measure(composition.substring(0, Math.clamp(offset, 0, composition.length())));
+        return localToScreen(left + prefixWidth, (position.line() + 1) * lineHeight - scrollY);
+    }
+
     void reveal(Position position) {
         double top = position.line() * lineHeight;
         if (top < scrollY) {
@@ -389,7 +412,16 @@ final class EditorCanvas extends Region {
                 if (current != null && current.caret().line() == row.number()) {
                     int column = Math.clamp(current.caret().column(), 0, row.text().length());
                     double x = origin + metrics.caretX(row.text(), column);
-                    graphics.fillRect(Math.floor(x), top + 2, 1, lineHeight - 4);
+                    if (!composition.isEmpty()) {
+                        double width = metrics.measure(composition);
+                        graphics.setFill(background);
+                        graphics.fillRect(x, top, width, lineHeight);
+                        graphics.setFill(foreground);
+                        graphics.fillText(composition, x, top + baseline);
+                        graphics.fillRect(x, top + lineHeight - 2, width, 1);
+                    } else {
+                        graphics.fillRect(Math.floor(x), top + 2, 1, lineHeight - 4);
+                    }
                 }
             }
         } finally {

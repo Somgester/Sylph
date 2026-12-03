@@ -16,6 +16,9 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.MenuItem;
 import javafx.scene.image.WritableImage;
+import javafx.scene.input.InputMethodEvent;
+import javafx.scene.input.InputMethodHighlight;
+import javafx.scene.input.InputMethodTextRun;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
@@ -106,6 +109,56 @@ class EditorCanvasPreviewTest {
             edit.fire();
             Event.fireEvent(surface, typed);
             assertEquals("aX", document.session.textProperty().get());
+            return null;
+        });
+    }
+
+    @Test
+    void canvasNavigationKeepsItsColumnAndCompositionCommitsOnlyOnce() throws Exception {
+        open(Files.writeString(directory.resolve("canvas-input.txt"), "abcd\nx\nwxyz"));
+        FxTestSupport.onFxThread(() -> {
+            menu().fire();
+            render();
+            var edit = (javafx.scene.control.ToggleButton) root.lookup("#edit-in-canvas");
+            edit.fire();
+            EditorCanvas surface = canvas();
+            var source = document.view.area();
+            source.moveTo(3);
+            pressCanvasKey(surface, KeyCode.DOWN);
+            assertEquals(6, source.getCaretPosition());
+            pressCanvasKey(surface, KeyCode.DOWN);
+            assertEquals(10, source.getCaretPosition());
+            Event.fireEvent(surface, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.LEFT,
+                    true, false, false, false));
+            assertEquals("y", source.getSelectedText());
+
+            var preedit = new InputMethodTextRun("漢", InputMethodHighlight.UNSELECTED_RAW);
+            Event.fireEvent(surface, new InputMethodEvent(InputMethodEvent.INPUT_METHOD_TEXT_CHANGED,
+                    java.util.List.of(preedit), "", 1));
+            assertEquals("abcd\nx\nwxyz", source.getText());
+            Event.fireEvent(surface, new InputMethodEvent(InputMethodEvent.INPUT_METHOD_TEXT_CHANGED,
+                    java.util.List.of(), "漢", 0));
+            assertEquals("abcd\nx\nwx漢z", document.session.textProperty().get());
+            source.undo();
+            assertEquals("abcd\nx\nwxyz", source.getText());
+            var clipboard = javafx.scene.input.Clipboard.getSystemClipboard();
+            var previous = new javafx.scene.input.ClipboardContent();
+            clipboard.getContentTypes().forEach(type -> previous.put(type, clipboard.getContent(type)));
+            try {
+                boolean mac = System.getProperty("os.name").startsWith("Mac");
+                for (KeyCode shortcut : java.util.List.of(KeyCode.A, KeyCode.C, KeyCode.X, KeyCode.V)) {
+                    Event.fireEvent(surface, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", shortcut,
+                            false, !mac, false, mac));
+                    if (shortcut == KeyCode.C) {
+                        assertEquals("abcd\nx\nwxyz", clipboard.getString());
+                    } else if (shortcut == KeyCode.X) {
+                        assertEquals("", source.getText());
+                    }
+                }
+                assertEquals("abcd\nx\nwxyz", document.session.textProperty().get());
+            } finally {
+                clipboard.setContent(previous);
+            }
             return null;
         });
     }

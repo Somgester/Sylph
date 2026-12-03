@@ -4,16 +4,21 @@ import java.util.function.BiConsumer;
 import javafx.beans.InvalidationListener;
 import javafx.beans.value.ChangeListener;
 import javafx.beans.value.ObservableBooleanValue;
+import javafx.geometry.Point2D;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.Tooltip;
+import javafx.scene.input.InputMethodEvent;
+import javafx.scene.input.InputMethodRequests;
+import javafx.scene.input.InputMethodTextRun;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.paint.Color;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.NavigationActions.SelectionPolicy;
 import org.fxmisc.richtext.model.TwoDimensional.Bias;
 
 /** Owns live Canvas subscriptions; closing the pane releases its document and theme listeners. */
@@ -38,6 +43,8 @@ final class EditorCanvasPreview extends BorderPane implements AutoCloseable {
     private final ChangeListener<Boolean> editingBlockedListener;
 
     private final ToggleButton editMode = new ToggleButton("Edit in Canvas");
+
+    private double verticalTargetX = Double.NaN;
 
     private boolean closed;
 
@@ -65,6 +72,7 @@ final class EditorCanvasPreview extends BorderPane implements AutoCloseable {
         Label title = new Label("Canvas Preview · Read-only");
         title.setTooltip(new Tooltip("Click to locate source, drag to select, or hold Shift to extend selection."));
         canvas.setOnNavigate((position, extend) -> {
+            verticalTargetX = Double.NaN;
             if (!closed) {
                 onNavigate.accept(position, extend);
             }
@@ -77,8 +85,38 @@ final class EditorCanvasPreview extends BorderPane implements AutoCloseable {
         editMode.setId("edit-in-canvas");
         editMode.getStyleClass().add("chrome-action");
         editMode.disableProperty().bind(session.editingBlockedProperty());
+        canvas.focusedProperty().addListener((observable, previous, focused) -> {
+            if (!focused) {
+                canvas.setComposition("");
+                verticalTargetX = Double.NaN;
+            }
+        });
+        var inputRequests = new InputMethodRequests() {
+            @Override
+            public Point2D getTextLocation(int offset) {
+                Point2D point = canvas.inputLocation(caretPosition(), offset);
+                return point == null ? Point2D.ZERO : point;
+            }
+
+            @Override
+            public int getLocationOffset(int x, int y) {
+                return -1;
+            }
+
+            @Override
+            public void cancelLatestCommittedText() { }
+
+            @Override
+            public String getSelectedText() {
+                return source.getSelectedText();
+            }
+        };
         editMode.setOnAction(event -> {
-            title.setText(editMode.isSelected() ? "Canvas Editor" : "Canvas Preview · Read-only");
+            boolean editing = editMode.isSelected();
+            title.setText(editing ? "Canvas Editor" : "Canvas Preview · Read-only");
+            canvas.setComposition("");
+            canvas.setInputMethodRequests(editing ? inputRequests : null);
+            canvas.setOnInputMethodTextChanged(editing ? this::composeInCanvas : null);
             canvas.requestFocus();
         });
         canvas.addEventHandler(KeyEvent.KEY_TYPED, this::typeInCanvas);
@@ -87,10 +125,20 @@ final class EditorCanvasPreview extends BorderPane implements AutoCloseable {
         header.setId("canvas-preview-header");
         setTop(header);
         setCenter(canvas);
-        textListener = (observable, previous, text) -> canvas.refresh();
-        revisionListener = (observable, previous, revision) -> canvas.setDocument(session);
+        textListener = (observable, previous, text) -> {
+            canvas.setComposition("");
+            canvas.refresh();
+        };
+        revisionListener = (observable, previous, revision) -> {
+            canvas.setComposition("");
+            canvas.setDocument(session);
+            verticalTargetX = Double.NaN;
+        };
         themeListener = (observable, previous, dark) -> updateTheme();
-        editingBlockedListener = (observable, previous, blocked) -> canvas.cancelDrag();
+        editingBlockedListener = (observable, previous, blocked) -> {
+            canvas.cancelDrag();
+            canvas.setComposition("");
+        };
         session.textProperty().addListener(textListener);
         session.documentRevisionProperty().addListener(revisionListener);
         session.editingBlockedProperty().addListener(editingBlockedListener);
@@ -98,8 +146,12 @@ final class EditorCanvasPreview extends BorderPane implements AutoCloseable {
         updateTheme();
     }
 
+    boolean editingEnabled() {
+        return !closed && editMode.isSelected();
+    }
+
     private boolean canEdit() {
-        return !closed && editMode.isSelected() && source.isEditable();
+        return editingEnabled() && source.isEditable();
     }
 
     private void typeInCanvas(KeyEvent event) {
@@ -115,16 +167,18 @@ final class EditorCanvasPreview extends BorderPane implements AutoCloseable {
         if (!canEdit()) {
             return;
         }
-        if (event.isShortcutDown() && !event.isAltDown() && event.getCode() == KeyCode.Z) {
-            if (event.isShiftDown()) {
-                source.redo();
-            } else {
-                source.undo();
+        if (event.isShortcutDown() && !event.isAltDown()) {
+            if (editShortcut(event)) {
+                finishEdit(event);
             }
-            finishEdit(event);
             return;
         }
         if (event.isAltDown() || event.isControlDown() || event.isMetaDown()) {
+            return;
+        }
+        if (navigate(event)) {
+            followCaret();
+            event.consume();
             return;
         }
         switch (event.getCode()) {
@@ -150,10 +204,94 @@ final class EditorCanvasPreview extends BorderPane implements AutoCloseable {
         finishEdit(event);
     }
 
-    private void finishEdit(KeyEvent event) {
-        source.requestFollowCaret();
+    private boolean editShortcut(KeyEvent event) {
+        if (event.isShiftDown() && event.getCode() != KeyCode.Z) {
+            return false;
+        }
+        switch (event.getCode()) {
+            case A -> source.selectAll();
+            case C -> source.copy();
+            case X -> source.cut();
+            case V -> source.paste();
+            case Z -> {
+                if (event.isShiftDown()) {
+                    source.redo();
+                } else {
+                    source.undo();
+                }
+            }
+            default -> {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean navigate(KeyEvent event) {
+        KeyCode key = event.getCode();
+        if (key != KeyCode.LEFT && key != KeyCode.RIGHT && key != KeyCode.HOME && key != KeyCode.END
+                && key != KeyCode.UP && key != KeyCode.DOWN) {
+            return false;
+        }
+        source.getUndoManager().preventMerge();
+        SelectionPolicy selection = event.isShiftDown() ? SelectionPolicy.ADJUST : SelectionPolicy.CLEAR;
+        if (key == KeyCode.UP || key == KeyCode.DOWN) {
+            var caret = caretPosition();
+            if (Double.isNaN(verticalTargetX)) {
+                verticalTargetX = canvas.caretX(caret);
+            }
+            int line = Math.clamp(caret.line() + (key == KeyCode.UP ? -1 : 1), 0, session.lineCount() - 1);
+            if (line != caret.line()) {
+                source.moveTo(line, canvas.columnAt(line, verticalTargetX), selection);
+            }
+            return true;
+        }
+        verticalTargetX = Double.NaN;
+        if (!event.isShiftDown() && source.getSelection().getLength() != 0
+                && (key == KeyCode.LEFT || key == KeyCode.RIGHT)) {
+            source.moveTo(key == KeyCode.LEFT ? source.getSelection().getStart() : source.getSelection().getEnd());
+        } else {
+            switch (key) {
+                case LEFT -> source.previousChar(selection);
+                case RIGHT -> source.nextChar(selection);
+                case HOME -> source.paragraphStart(selection);
+                case END -> source.paragraphEnd(selection);
+                default -> throw new IllegalStateException("Unexpected navigation key");
+            }
+        }
+        return true;
+    }
+
+    private void composeInCanvas(InputMethodEvent event) {
+        if (!canEdit()) {
+            return;
+        }
+        if (!event.getCommitted().isEmpty()) {
+            source.getUndoManager().preventMerge();
+            source.replaceSelection(event.getCommitted());
+            source.getUndoManager().preventMerge();
+            verticalTargetX = Double.NaN;
+        }
+        canvas.setComposition(event.getComposed().stream().map(InputMethodTextRun::getText)
+                .collect(java.util.stream.Collectors.joining()));
+        followCaret();
+        event.consume();
+    }
+
+    private EditorCanvas.Position caretPosition() {
         var caret = source.offsetToPosition(source.getCaretPosition(), Bias.Forward);
-        canvas.reveal(new EditorCanvas.Position(caret.getMajor(), caret.getMinor()));
+        return new EditorCanvas.Position(caret.getMajor(), caret.getMinor());
+    }
+
+    void followCaret() {
+        source.requestFollowCaret();
+        canvas.reveal(caretPosition());
+    }
+
+    private void finishEdit(KeyEvent event) {
+        verticalTargetX = Double.NaN;
+        canvas.setComposition("");
+        followCaret();
         event.consume();
     }
 
@@ -172,6 +310,8 @@ final class EditorCanvasPreview extends BorderPane implements AutoCloseable {
         if (!closed) {
             closed = true;
             editMode.disableProperty().unbind();
+            canvas.setInputMethodRequests(null);
+            canvas.setOnInputMethodTextChanged(null);
             session.textProperty().removeListener(textListener);
             session.documentRevisionProperty().removeListener(revisionListener);
             session.editingBlockedProperty().removeListener(editingBlockedListener);
