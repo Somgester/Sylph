@@ -1,5 +1,8 @@
 package dev.somgester.sylph;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.function.BiConsumer;
 import javafx.beans.InvalidationListener;
 import javafx.beans.value.ChangeListener;
@@ -27,6 +30,18 @@ import org.fxmisc.richtext.model.TwoDimensional.Bias;
 
 /** Owns live Canvas subscriptions; closing the pane releases its document and theme listeners. */
 final class EditorCanvasPreview extends BorderPane implements AutoCloseable {
+
+    private static final Map<String, Color> DARK_SYNTAX = Map.of(
+            "syntax-comment", Color.web("#afbdaf"), "syntax-string", Color.web("#a8d295"),
+            "syntax-number", Color.web("#e6bd85"), "syntax-keyword", Color.web("#d0b0ef"),
+            "syntax-type", Color.web("#74c7cb"), "syntax-function", Color.web("#e5ce91"),
+            "syntax-property", Color.web("#90bde8"), "syntax-invalid", Color.web("#ff9ba1"));
+
+    private static final Map<String, Color> LIGHT_SYNTAX = Map.of(
+            "syntax-comment", Color.web("#4e5e48"), "syntax-string", Color.web("#386528"),
+            "syntax-number", Color.web("#794b09"), "syntax-keyword", Color.web("#79419d"),
+            "syntax-type", Color.web("#145d62"), "syntax-function", Color.web("#6d4e09"),
+            "syntax-property", Color.web("#24558b"), "syntax-invalid", Color.web("#9f2631"));
 
     private final EditorSession session;
 
@@ -60,6 +75,7 @@ final class EditorCanvasPreview extends BorderPane implements AutoCloseable {
         this.source = source;
         this.darkTheme = darkTheme;
         canvas = new AccessibleCanvas(session);
+        canvas.setSyntax(this::syntaxForLine);
         // Resolve positions at render time, after text and selection updates have settled.
         canvas.setSelectionSource(() -> {
             var anchor = source.offsetToPosition(source.getAnchor(), Bias.Forward);
@@ -307,6 +323,37 @@ final class EditorCanvasPreview extends BorderPane implements AutoCloseable {
         event.consume();
     }
 
+    void refreshSyntax() {
+        canvas.requestLayout();
+    }
+
+    private List<EditorCanvas.ColoredRange> syntaxForLine(int line) {
+        if (line >= source.getParagraphs().size()) {
+            return List.of();
+        }
+        var paragraph = source.getParagraph(line);
+        if (!paragraph.getText().equals(session.lineText(line))) {
+            return List.of();
+        }
+        var palette = darkTheme.get() ? DARK_SYNTAX : LIGHT_SYNTAX;
+        var ranges = new ArrayList<EditorCanvas.ColoredRange>();
+        int start = 0;
+        for (var span : paragraph.getStyleSpans()) {
+            int end = start + span.getLength();
+            if (end > start) {
+                for (String style : span.getStyle()) {
+                    Color color = palette.get(style);
+                    if (color != null) {
+                        ranges.add(new EditorCanvas.ColoredRange(start, end, color));
+                        break;
+                    }
+                }
+            }
+            start = end;
+        }
+        return ranges;
+    }
+
     private void updateTheme() {
         if (darkTheme.get()) {
             canvas.setSelectionColor(Color.web("#164e63"));
@@ -414,6 +461,7 @@ final class EditorCanvasPreview extends BorderPane implements AutoCloseable {
             source.anchorProperty().removeListener(selectionListener);
             source.caretPositionProperty().removeListener(selectionListener);
             canvas.setSelectionSource(() -> null);
+            canvas.setSyntax(line -> List.of());
             canvas.setOnNavigate((position, extend) -> { });
             canvas.setDocument(new PieceTable());
         }

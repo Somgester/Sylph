@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BiConsumer;
+import java.util.function.IntFunction;
 import java.util.function.Supplier;
 import javafx.animation.AnimationTimer;
 import javafx.geometry.BoundingBox;
@@ -45,6 +46,15 @@ class EditorCanvas extends Region {
     private Supplier<Selection> selection = () -> null;
 
     private Color selectionColor = Color.web("#164e63");
+
+    record ColoredRange(int start, int end, Color color) { }
+
+    private IntFunction<List<ColoredRange>> syntax = line -> List.of();
+
+    void setSyntax(IntFunction<List<ColoredRange>> source) {
+        syntax = source;
+        requestLayout();
+    }
 
     private record RenderedLine(int number, String text) { }
 
@@ -438,6 +448,8 @@ class EditorCanvas extends Region {
                 drawSelection(graphics, row, current, origin, top);
                 graphics.setFill(foreground);
                 drawLine(graphics, row.text(), origin, top + baseline);
+                drawSyntax(graphics, row, origin, top);
+                graphics.setFill(foreground);
                 if (current != null && current.caret().line() == row.number()) {
                     int column = Math.clamp(current.caret().column(), 0, row.text().length());
                     double x = origin + metrics.caretX(row.text(), column);
@@ -479,6 +491,29 @@ class EditorCanvas extends Region {
         if (row.number() < end.line()) {
             graphics.fillRect(origin + metrics.width(row.text()), top, metrics.measure(" "), lineHeight);
         }
+    }
+
+    private void drawSyntax(GraphicsContext graphics, RenderedLine row, double origin, double top) {
+        // Clip the same shaped line to each token color so tabs and bidi positions stay aligned.
+        var colors = new java.util.LinkedHashMap<Color, List<CanvasTextMetrics.Span>>();
+        for (ColoredRange range : syntax.apply(row.number())) {
+            colors.computeIfAbsent(range.color(), ignored -> new ArrayList<>())
+                    .addAll(metrics.selectionSpans(row.text(), range.start(), range.end()));
+        }
+        colors.forEach((color, spans) -> {
+            graphics.save();
+            try {
+                graphics.beginPath();
+                for (var span : spans) {
+                    graphics.rect(origin + span.start(), top, span.end() - span.start(), lineHeight);
+                }
+                graphics.clip();
+                graphics.setFill(color);
+                drawLine(graphics, row.text(), origin, top + baseline);
+            } finally {
+                graphics.restore();
+            }
+        });
     }
 
     private void drawLine(GraphicsContext graphics, String text, double origin, double y) {

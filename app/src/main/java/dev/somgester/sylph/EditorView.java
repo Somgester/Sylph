@@ -114,6 +114,11 @@ final class EditorView extends StackPane implements AutoCloseable {
         historyListener = (observable, previous, available) -> updateHistoryAvailability();
         observeHistory();
         highlighter = new SyntaxHighlighter(area, session.languageProperty());
+        highlighter.setOnStylesChanged(() -> {
+            if (canvasPreview != null) {
+                canvasPreview.refreshSyntax();
+            }
+        });
         completion = new EditorCompletion(this, area, session.languageProperty());
     }
 

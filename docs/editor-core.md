@@ -247,10 +247,17 @@ line offsets, and visible text bounds to assistive technologies. Accessible
 selection updates the shared source selection. Accessible text replacement
 requires **Edit in Canvas** and uses the shared undo history.
 
+## Canvas syntax highlighting
+
+Canvas uses the document's existing syntax highlighter. It paints token colors
+on visible rows and refreshes when asynchronous highlighting finishes. Theme
+changes recolor the same tokens. The Canvas keeps the same text layout for
+drawing, hit testing, and selection.
+
 ## Next review chunks
 
 1. Verify Canvas screen-reader and input method behavior on desktop platforms.
-2. Connect highlighting and language features to the Canvas before replacing RichTextFX.
+2. Connect language features to the Canvas before replacing RichTextFX.
 
 These remain follow-up changes.
 

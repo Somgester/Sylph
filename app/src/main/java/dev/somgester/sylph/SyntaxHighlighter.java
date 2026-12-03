@@ -36,6 +36,8 @@ final class SyntaxHighlighter implements AutoCloseable {
 
     private SyntaxStyles.Snapshot painted;
 
+    private Runnable onStylesChanged = () -> { };
+
     private int dirtyStart;
 
     private int dirtyEnd;
@@ -74,6 +76,10 @@ final class SyntaxHighlighter implements AutoCloseable {
         request();
     }
 
+    void setOnStylesChanged(Runnable action) {
+        onStylesChanged = action;
+    }
+
     private void request() {
         long requestedRevision = ++revision;
         if (pending != null) {
@@ -109,6 +115,7 @@ final class SyntaxHighlighter implements AutoCloseable {
                     painted = snapshot;
                     dirtyStart = Integer.MAX_VALUE;
                     dirtyEnd = -1;
+                    onStylesChanged.run();
                 }
             });
         } catch (CancellationException cancelled) {
@@ -129,6 +136,7 @@ final class SyntaxHighlighter implements AutoCloseable {
         painted = null;
         dirtyStart = 0;
         dirtyEnd = area.getLength();
+        onStylesChanged.run();
     }
 
     @Override

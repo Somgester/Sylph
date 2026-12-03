@@ -79,6 +79,37 @@ class EditorCanvasPreviewTest {
     }
 
     @Test
+    void canvasRepaintsWhenSyntaxArrivesAndUsesTheCurrentTheme() throws Exception {
+        open(Files.writeString(directory.resolve("highlight.java"), "public class Example {}"));
+        FxTestSupport.onFxThread(() -> {
+            menu().fire();
+            document.view.area().replaceText("// syntax update");
+            render();
+            return null;
+        });
+        FxTestSupport.await(() -> hasColor(canvas(), Color.web("#afbdaf")));
+        FxTestSupport.onFxThread(() -> {
+            settings.darkThemeProperty().set(false);
+            render();
+            assertTrue(hasColor(canvas(), Color.web("#4e5e48")));
+            return null;
+        });
+    }
+
+    private static boolean hasColor(EditorCanvas surface, Color color) {
+        WritableImage image = surface.snapshot(null, null);
+        var pixels = image.getPixelReader();
+        for (int y = 0; y < Math.min(surface.lineHeight(), image.getHeight()); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                if (pixels.getColor(x, y).equals(color)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    @Test
     void canvasAccessibilitySharesTheDocumentAndRespectsReadOnlyMode() throws Exception {
         open(Files.writeString(directory.resolve("canvas-accessible.txt"), "first\nsecond"));
         FxTestSupport.onFxThread(() -> {
