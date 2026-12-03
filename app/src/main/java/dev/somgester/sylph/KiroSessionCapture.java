@@ -38,7 +38,7 @@ final class KiroSessionCapture implements AutoCloseable {
 
     @FunctionalInterface
     interface Receiver {
-        CompletableFuture<Boolean> capture(String herdrId, String kiroId, Path directory, String pane);
+        CompletableFuture<Boolean> capture(String herdrId, HerdrSessionStore.Chat chat, String pane);
     }
 
     private final HttpServer server;
@@ -215,14 +215,20 @@ final class KiroSessionCapture implements AutoCloseable {
                 JsonObject payload = JsonParser.parseString(StandardCharsets.UTF_8.newDecoder()
                         .decode(ByteBuffer.wrap(body)).toString()).getAsJsonObject();
                 String herdr = string(payload, "herdrSessionId");
-                String kiro = string(payload, "kiroSessionId");
+                var agent = payload.has("agent")
+                        ? HerdrSessionStore.Agent.valueOf(string(payload, "agent")) : HerdrSessionStore.Agent.KIRO;
+                String id = string(payload, agent == HerdrSessionStore.Agent.KIRO ? "kiroSessionId" : "sessionId");
                 Path directory = Path.of(string(payload, "directory"));
-                new HerdrSessionStore.Tab(herdr, kiro, directory, true, HerdrCliTheme.DEFAULT);
+                new HerdrSessionStore.Tab(herdr, null, directory, true, HerdrCliTheme.DEFAULT);
+                var chat = new HerdrSessionStore.Chat(id, directory, agent);
                 String pane = payload.has("paneId") ? string(payload, "paneId") : null;
                 if (pane != null) {
                     HerdrSessionStore.validatePane(pane);
                 }
-                boolean accepted = receiver.capture(herdr, kiro, directory, pane).get(4, TimeUnit.SECONDS);
+                if (pane == null && agent != HerdrSessionStore.Agent.KIRO) {
+                    throw new IllegalArgumentException("Missing pane ID");
+                }
+                boolean accepted = receiver.capture(herdr, chat, pane).get(4, TimeUnit.SECONDS);
                 exchange.sendResponseHeaders(accepted ? 204 : 410, -1);
             } catch (IllegalArgumentException | IllegalStateException | ClassCastException
                     | com.google.gson.JsonParseException | java.nio.charset.CharacterCodingException malformed) {

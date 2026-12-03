@@ -813,6 +813,34 @@ class TerminalWorkspaceTest {
     }
 
     @Test
+    void fittedTerminalKeepsTheLastRowAboveTheBottomPadding() throws Exception {
+        create(true);
+        FxTestSupport.onFxThread(() -> {
+            EditorShortcutsTest.press(scene, KeyCode.BACK_QUOTE, false, false, true);
+            return null;
+        });
+        TerminalView terminal = selected("#editor-tabs");
+        awaitShell(terminal);
+        FxTestSupport.onFxThread(() -> {
+            var engine = ((WebView) terminal.getCenter()).getEngine();
+            assertEquals(true, engine.executeScript("""
+                    (() => {
+                        const screen = document.querySelector('.xterm-screen');
+                        for (let height = 200; height < 240; height++) {
+                            document.body.style.height = height + 'px';
+                            window.sylphTerminal.focus();
+                            if (screen.getBoundingClientRect().bottom > height - 8 + 0.5) {
+                                return false;
+                            }
+                        }
+                        return true;
+                    })()
+                    """));
+            return null;
+        });
+    }
+
+    @Test
     void rendererPreservesAnsiUnicodeAndOutputAcrossThemeChanges() throws Exception {
         create(true);
         FxTestSupport.onFxThread(() -> {

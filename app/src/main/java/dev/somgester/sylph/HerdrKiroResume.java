@@ -14,7 +14,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
-/** Fallback for saved Kiro IDs captured before Herdr learned their native resume command. */
+/** Restarts a saved agent in its original idle pane when Herdr has no live agent there. */
 final class HerdrKiroResume {
 
     private HerdrKiroResume() { }
@@ -49,13 +49,15 @@ final class HerdrKiroResume {
                                 iterator.remove();
                             } else if (!pane.isEmpty()) {
                                 iterator.remove();
+                                var chat = entry.getValue();
                                 try {
                                     run(executable, saved, environment, List.of("agent", "start",
-                                            "sylph-restore-" + pane.replace(':', '-'), "--kind", "kiro",
+                                            "sylph-restore-" + pane.replace(':', '-'), "--kind", chat.agent().kind,
                                             "--pane", pane, "--timeout", "5000",
-                                            "--", "--resume-id", entry.getValue().sessionId()));
+                                            "--", chat.agent().resumeArgument, chat.sessionId()));
                                 } catch (IOException failed) {
-                                    onFailure.accept("Could not resume Kiro in " + pane + ". Saved ID was kept.");
+                                    onFailure.accept("Could not resume " + chat.agent().kind + " in " + pane
+                                            + ". Saved ID was kept.");
                                 }
                             }
                         }
@@ -68,12 +70,12 @@ final class HerdrKiroResume {
                     Thread.sleep(200);
                 }
                 if (!terminalClosed.isDone()) {
-                    onFailure.accept("Kiro could not be resumed automatically. Saved session ID was kept.");
+                    onFailure.accept("An agent could not be resumed automatically. Saved session ID was kept.");
                 }
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
             } catch (RuntimeException unexpected) {
-                onFailure.accept("Could not inspect the Herdr restore state. Saved Kiro session ID was kept.");
+                onFailure.accept("Could not inspect Herdr restore state. Saved session IDs were kept.");
             }
         }, task -> Thread.ofVirtual().name("sylph-kiro-restore").start(task));
     }

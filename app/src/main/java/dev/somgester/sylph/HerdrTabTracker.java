@@ -42,7 +42,9 @@ final class HerdrTabTracker implements AutoCloseable {
             tabs.add(new HerdrSessionStore.Tab(tab.herdrSessionId(),
                     tab.kiroSessionId() == null ? previous.kiroSessionId() : tab.kiroSessionId(),
                     tab.directory(), tab.inEditor(), tab.theme(), previous.paneSessions()));
-            return new HerdrSessionStore.State(tabs, tab.herdrSessionId());
+            var closedTabs = state.recentlyClosed().stream()
+                    .filter(closedTab -> !closedTab.herdrSessionId().equals(tab.herdrSessionId())).toList();
+            return new HerdrSessionStore.State(tabs, tab.herdrSessionId(), closedTabs);
         });
     }
 
@@ -55,7 +57,7 @@ final class HerdrTabTracker implements AutoCloseable {
             var tabs = new ArrayList<>(state.tabs());
             tabs.remove(selected.get());
             tabs.add(selected.get());
-            return new HerdrSessionStore.State(tabs, id);
+            return new HerdrSessionStore.State(tabs, id, state.recentlyClosed());
         });
     }
 
@@ -64,11 +66,19 @@ final class HerdrTabTracker implements AutoCloseable {
         update(state -> {
             var tabs = state.tabs().stream().filter(tab -> !tab.herdrSessionId().equals(id)).toList();
             String active = id.equals(state.activeSessionId()) ? null : state.activeSessionId();
-            return new HerdrSessionStore.State(tabs, active);
+            var removed = state.tabs().stream().filter(tab -> tab.herdrSessionId().equals(id)).findFirst();
+            if (removed.isEmpty()) {
+                return state;
+            }
+            var closedTabs = new ArrayList<>(state.recentlyClosed());
+            var tab = removed.get();
+            closedTabs.removeIf(previous -> HerdrSessionStore.sameDirectory(previous.directory(), tab.directory()));
+            closedTabs.addFirst(tab);
+            return new HerdrSessionStore.State(tabs, active, closedTabs.stream().limit(20).toList());
         });
     }
 
-    synchronized CompletableFuture<Boolean> captured(String id, String kiroId, Path directory, String pane) {
+    synchronized CompletableFuture<Boolean> captured(String id, HerdrSessionStore.Chat chat, String pane) {
         if (closed || !live.contains(id)) {
             return CompletableFuture.completedFuture(false);
         }
@@ -79,8 +89,8 @@ final class HerdrTabTracker implements AutoCloseable {
             try {
                 var next = store.update(state -> {
                     var tabs = state.tabs().stream().map(tab -> tab.herdrSessionId().equals(id)
-                            ? tab.captured(pane, kiroId, directory) : tab).toList();
-                    return new HerdrSessionStore.State(tabs, state.activeSessionId());
+                            ? tab.captured(pane, chat) : tab).toList();
+                    return new HerdrSessionStore.State(tabs, state.activeSessionId(), state.recentlyClosed());
                 });
                 return next.tabs().stream().anyMatch(tab -> tab.herdrSessionId().equals(id));
             } catch (IOException | IllegalArgumentException | SecurityException failure) {
@@ -118,7 +128,7 @@ final class HerdrTabTracker implements AutoCloseable {
     }
 
     CompletableFuture<java.util.List<HerdrSessionStore.Tab>> savedFor(Path directory) {
-        return saved().thenApply(state -> state.forDirectory(directory));
+        return saved().thenApply(state -> state.reopenForDirectory(directory));
     }
 
     @Override

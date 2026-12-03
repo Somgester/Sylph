@@ -553,6 +553,8 @@ public class EditorApp extends Application {
         environment.remove("HERDR_SOCKET_PATH");
         environment.remove("HERDR_CLIENT_SOCKET_PATH");
         environment.remove("HERDR_ENV");
+        // Herdr's Codex hook rejects a SessionStart that inherits a different thread ID.
+        environment.remove("CODEX_THREAD_ID");
         Path launcher = herdrShellLauncher();
         if (launcher != null && Files.isExecutable(launcher.resolve("kiro-cli"))
                 && TerminalSession.findOnPath("python3", environment.get("PATH"), System.getProperty("os.name"))
@@ -728,7 +730,10 @@ public class EditorApp extends Application {
         environment.put("SYLPH_HERDR_WRAPPER_DIR", launcher.toString());
         environment.put("PATH", launcher + File.pathSeparator + environment.get("PATH"));
         // Interactive Bash can put ~/.local/bin ahead of the wrappers while sourcing ~/.bashrc.
-        for (String command : List.of("herdr", "kiro-cli")) {
+        for (String command : List.of("herdr", "kiro-cli", "codex")) {
+            if (!Files.isExecutable(launcher.resolve(command))) {
+                continue;
+            }
             environment.putIfAbsent("BASH_FUNC_" + command + "%%",
                     "() { \"$SYLPH_HERDR_WRAPPER_DIR/" + command + "\" \"$@\"; }");
         }

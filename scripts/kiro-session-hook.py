@@ -50,12 +50,53 @@ def install(hooks, helpers):
         atomic_write(hook, encoded)
 
 
+def is_sylph_agent_hook(hook, agent):
+    if hook.get("type") != "command":
+        return False
+    try:
+        args = shlex.split(hook.get("command", ""))
+    except ValueError:
+        return False
+    return (len(args) == 4 and Path(args[1]).name == "kiro-session-hook.py"
+            and args[2:] == ["--agent", agent])
+
+
+def install_agent(agent, config_dir, helpers):
+    helper = helpers / "kiro-session-hook.py"
+    config_file = config_dir / ("hooks.json" if agent == "codex" else "settings.json")
+    if config_file.is_symlink():
+        raise ValueError("Refusing to replace a symbolic-link agent configuration.")
+    settings = json.loads(config_file.read_text()) if config_file.exists() else {}
+    groups = settings.setdefault("hooks", {}).setdefault("SessionStart", [])
+    command = shlex.join([sys.executable, str(helper.absolute()), "--agent", agent])
+    group = {"hooks": [{"type": "command", "command": command, "timeout": 5}]}
+    atomic_write(helper, Path(__file__).read_bytes())
+    updated = []
+    inserted = False
+    for existing in groups:
+        hooks = existing["hooks"]
+        remaining = [hook for hook in hooks if not is_sylph_agent_hook(hook, agent)]
+        if len(remaining) == len(hooks):
+            updated.append(existing)
+            continue
+        if remaining:
+            updated.append({**existing, "hooks": remaining})
+        if not inserted:
+            updated.append(group)
+            inserted = True
+    if not inserted:
+        updated.append(group)
+    if updated != groups:
+        settings["hooks"]["SessionStart"] = updated
+        atomic_write(config_file, (json.dumps(settings, indent=2) + "\n").encode())
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, request, response, code, message, headers, url):
         return None
 
 
-def capture():
+def capture(agent="kiro"):
     endpoint = os.environ.get("SYLPH_KIRO_CAPTURE_FILE", "")
     url = os.environ.get("SYLPH_KIRO_CAPTURE_URL", "")
     token = os.environ.get("SYLPH_KIRO_CAPTURE_TOKEN", "")
@@ -87,9 +128,12 @@ def capture():
     if event.get("hook_event_name") not in ("SessionStart", "AgentSpawn", "agentSpawn"):
         return
     # Subagent events must not replace the parent chat's restore identity.
-    if event.get("parent_session_id"):
+    if event.get("parent_session_id") or event.get("agent_id"):
         return
     session = event.get("session_id")
+    inherited = os.environ.get("CODEX_THREAD_ID")
+    if agent == "codex" and inherited and inherited != session:
+        return
     cwd = event.get("cwd")
     if not isinstance(session, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,255}", session):
         raise ValueError("Invalid Kiro session identifier.")
@@ -97,6 +141,11 @@ def capture():
         raise ValueError("Expected an absolute session directory.")
     payload = {"herdrSessionId": tab, "kiroSessionId": session, "directory": cwd}
     pane = os.environ.get("HERDR_PANE_ID", "")
+    if agent != "kiro":
+        if not pane or os.environ.get("HERDR_ENV") != "1":
+            return
+        payload["agent"] = agent.upper()
+        payload["sessionId"] = payload.pop("kiroSessionId")
     if pane:
         payload["paneId"] = pane
     data = json.dumps(payload).encode()
@@ -114,7 +163,7 @@ def capture():
         raise
     # Herdr owns pane restore; report a native argv instead of typing into the TUI on restart.
     binary = os.environ.get("HERDR_BIN_PATH", "")
-    if os.environ.get("HERDR_ENV") == "1" and binary and pane:
+    if agent == "kiro" and os.environ.get("HERDR_ENV") == "1" and binary and pane:
         result = subprocess.run([binary, "pane", "report-agent", pane, "--source", "sylph:kiro",
                                  "--agent", "kiro", "--state", "unknown", "--seq", str(time.time_ns()),
                                  "--agent-session-id", session, "--", "kiro-cli", "--resume-id", session],
@@ -128,13 +177,17 @@ if __name__ == "__main__":
     try:
         if len(sys.argv) == 4 and sys.argv[1] == "--install":
             install(Path(sys.argv[2]), Path(sys.argv[3]))
+        elif len(sys.argv) == 5 and sys.argv[1] == "--install-agent" and sys.argv[2] in ("codex", "claude"):
+            install_agent(sys.argv[2], Path(sys.argv[3]), Path(sys.argv[4]))
+        elif len(sys.argv) == 3 and sys.argv[1] == "--agent" and sys.argv[2] in ("codex", "claude"):
+            capture(sys.argv[2])
         elif len(sys.argv) == 1:
             capture()
         else:
             raise ValueError("Invalid hook arguments.")
     except (OSError, ValueError, TypeError, KeyError, AttributeError, urllib.error.URLError, subprocess.TimeoutExpired):
         message = ("Sylph could not install its Kiro hook. Check sylph-herdr-session.json conflicts and permissions."
-                   if len(sys.argv) > 1 else
-                   "Sylph could not record this Kiro session. Existing session state was kept.")
+                   if len(sys.argv) > 1 and sys.argv[1].startswith("--install") else
+                   "Sylph could not record this agent session. Existing session state was kept.")
         print(message, file=sys.stderr)
         sys.exit(1)

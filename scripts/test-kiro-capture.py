@@ -45,12 +45,22 @@ class CaptureTest(unittest.TestCase):
         self.env.update(SYLPH_KIRO_CAPTURE_URL=f"http://127.0.0.1:{self.server.server_port}/session",
                         SYLPH_KIRO_CAPTURE_TOKEN="fixture-token", SYLPH_HERDR_SESSION_ID="sylph-first")
 
-    def capture(self, **changes):
+    def capture(self, agent=None, **changes):
         event = dict(hook_event_name="SessionStart", session_id="exact-id", cwd=str(self.directory),
                      user_prompt="must never be forwarded")
         event.update(changes)
-        return subprocess.run([sys.executable, str(SCRIPT)], input=json.dumps(event), env=self.env,
+        args = [] if agent is None else ["--agent", agent]
+        return subprocess.run([sys.executable, str(SCRIPT), *args], input=json.dumps(event), env=self.env,
                               capture_output=True, text=True, timeout=5)
+
+    def test_codex_and_claude_capture_exact_pane_ids(self):
+        self.env.pop("CODEX_THREAD_ID", None)
+        self.env.update(HERDR_ENV="1", HERDR_PANE_ID="w1:p2")
+        for agent in ("codex", "claude"):
+            result = self.capture(agent=agent, session_id=agent + "-id")
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertEqual(dict(agent=agent.upper(), sessionId=agent + "-id", paneId="w1:p2",
+                                  directory=str(self.directory), herdrSessionId="sylph-first"), self.received[-1])
 
     def test_capture_forwards_only_scoped_identity_and_directory(self):
         result = self.capture()

@@ -44,7 +44,7 @@ def main():
     if not re.fullmatch(r"sylph-[a-z0-9][a-z0-9_-]{0,57}", session):
         raise ValueError("Invalid Herdr session name.")
     environment = dict(os.environ, SYLPH_HERDR_SESSION_ID=session)
-    for key in ("HERDR_SESSION", "HERDR_SOCKET_PATH", "HERDR_CLIENT_SOCKET_PATH"):
+    for key in ("HERDR_SESSION", "HERDR_SOCKET_PATH", "HERDR_CLIENT_SOCKET_PATH", "CODEX_THREAD_ID"):
         environment.pop(key, None)
     for key in ("SYLPH_KIRO_CAPTURE_FILE", "HERDR_CONFIG_PATH", "XDG_CONFIG_HOME", "XDG_STATE_HOME"):
         value = attachment["environment"].get(key)

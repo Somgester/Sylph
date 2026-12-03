@@ -80,7 +80,7 @@ class HerdrSessionStoreTest {
         Path file = directory.resolve("state.json");
         var store = new HerdrSessionStore(file);
         for (String invalid : List.of("not JSON", "{}", "[]",
-                "{\"version\":3,\"tabs\":[],\"activeSessionId\":null}",
+                "{\"version\":4,\"tabs\":[],\"activeSessionId\":null}",
                 "{\"version\":1.5,\"tabs\":[],\"activeSessionId\":null}",
                 "{\"version\":\"1\",\"tabs\":[],\"activeSessionId\":null}",
                 "{\"version\":1,\"tabs\":[],\"activeSessionId\":\"sylph-missing\"}",

@@ -136,8 +136,13 @@ final class TerminalSession implements AutoCloseable {
         var arguments = new java.util.ArrayList<>(List.of("/bin/sh", "-c", gate, "sylph-pty", stty));
         // dash drops Bash function exports. Restore the Sylph wrappers after the grid check.
         if (environment.containsKey("BASH_FUNC_herdr%%") && environment.containsKey("BASH_FUNC_kiro-cli%%")) {
-            arguments.addAll(List.of("/usr/bin/env", "BASH_FUNC_herdr%%=" + environment.get("BASH_FUNC_herdr%%"),
-                    "BASH_FUNC_kiro-cli%%=" + environment.get("BASH_FUNC_kiro-cli%%")));
+            arguments.add("/usr/bin/env");
+            for (String command : List.of("herdr", "kiro-cli", "codex")) {
+                String key = "BASH_FUNC_" + command + "%%";
+                if (environment.containsKey(key)) {
+                    arguments.add(key + "=" + environment.get(key));
+                }
+            }
         }
         arguments.addAll(command);
         return arguments.toArray(String[]::new);

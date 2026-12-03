@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Start interactive Codex with its Herdr pane's hook environment."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+
+# Global options can precede either a subcommand or the initial chat prompt.
+VALUE_OPTIONS = {
+    "-c", "--config", "--enable", "--disable", "--remote-auth-token-env", "-i", "--image",
+    "-m", "--model", "--local-provider", "-p", "--profile", "-s", "--sandbox", "-C", "--cd",
+    "--add-dir", "-a", "--ask-for-approval", "--search-path",
+}
+NON_CHAT_COMMANDS = {
+    "agents", "exec", "e", "review", "login", "logout", "mcp", "mcp-server", "plugin",
+    "app-server", "remote-control", "completion", "update", "doctor", "sandbox", "debug",
+    "apply", "a", "queue", "archive", "delete", "migrate-rollouts", "migrate-nfs-db",
+    "unarchive", "cloud", "exec-server", "features", "help", "daemon", "feedback",
+}
+
+
+def is_local_chat(args):
+    tokens = iter(args)
+    command = None
+    for token in tokens:
+        if token == "--":
+            break
+        option = token.split("=", 1)[0]
+        if option in ("--remote", "--help", "-h", "--version", "-V"):
+            return False
+        if option in VALUE_OPTIONS and token == option:
+            next(tokens, None)
+        elif not token.startswith("-") and command is None:
+            if token in NON_CHAT_COMMANDS:
+                return False
+            command = token
+    return True
+
+
+def main():
+    wrapper = Path(__file__).resolve()
+    search = os.pathsep.join(p for p in os.get_exec_path() if (Path(p) / "codex").resolve() != wrapper)
+    executable = shutil.which("codex", path=search)
+    if not executable:
+        sys.exit("Codex CLI is missing from PATH.")
+
+    args = sys.argv[1:]
+    scoped = os.getenv("HERDR_ENV") == "1" and os.getenv("SYLPH_HERDR_SESSION_ID") and os.getenv("HERDR_PANE_ID")
+    if scoped and is_local_chat(args):
+        os.environ.pop("CODEX_THREAD_ID", None)
+        try:
+            help_output = subprocess.run([executable, "--help"], capture_output=True, timeout=5, check=True)
+            if b"--no-daemon" in help_output.stdout and "--no-daemon" not in args:
+                args = ["--no-daemon", *args]
+        except (OSError, subprocess.SubprocessError):
+            pass
+    os.execv(executable, [executable, *args])
+
+
+if __name__ == "__main__":
+    main()

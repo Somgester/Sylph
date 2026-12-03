@@ -23,7 +23,7 @@ class KiroSessionCaptureTest {
     @Test
     void sessionRoutesStayWithTheirOwnerAndCanBeReclaimedAfterExit() throws Exception {
         KiroSessionCapture.Receiver receiver =
-                (id, kiro, cwd, pane) -> java.util.concurrent.CompletableFuture.completedFuture(true);
+                (id, chat, pane) -> java.util.concurrent.CompletableFuture.completedFuture(true);
         try (var second = new KiroSessionCapture(directory.resolve("second.json"), receiver)) {
             Map<String, String> original;
             try (var first = new KiroSessionCapture(directory.resolve("first.json"), receiver)) {
@@ -71,10 +71,19 @@ class KiroSessionCaptureTest {
                 event.addProperty("paneId", report[0]);
                 assertEquals(204, post(capture, event.toString(), true));
             }
+            var codex = com.google.gson.JsonParser.parseString(payload(tab.herdrSessionId(), "unused"))
+                    .getAsJsonObject();
+            codex.remove("kiroSessionId");
+            codex.addProperty("agent", "CODEX");
+            codex.addProperty("sessionId", "codex-chat");
+            codex.addProperty("paneId", "w1:p3");
+            assertEquals(204, post(capture, codex.toString(), true));
             tracker.opened(tab);
             tracker.flushed().get(5, TimeUnit.SECONDS);
             var chats = store.load().tabs().getFirst().paneSessions();
-            assertEquals(2, chats.size());
+            assertEquals(3, chats.size());
+            assertEquals(new HerdrSessionStore.Chat("codex-chat", directory, HerdrSessionStore.Agent.CODEX),
+                    chats.get("w1:p3"));
             assertEquals("third", chats.get("w1:p1").sessionId());
             assertEquals("second", chats.get("w1:p2").sessionId());
         }

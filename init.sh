@@ -96,6 +96,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     echo "Keycloak setup skipped (--java-only). Guest editing remains available."
   else
     ./scripts/setup-herdr.sh
+    ./scripts/setup-herdr-agents.sh || echo "Some optional Herdr agent hooks need setup. See docs/terminal.md." >&2
     ./scripts/setup-kiro-capture.sh
     ./scripts/setup-auth.sh
   fi

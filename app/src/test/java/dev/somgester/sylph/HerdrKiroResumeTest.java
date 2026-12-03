@@ -66,9 +66,11 @@ class HerdrKiroResumeTest {
         assertTrue(failures.isEmpty());
     }
 
-    @Test
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(HerdrSessionStore.Agent.class)
     @EnabledOnOs({OS.LINUX, OS.MAC})
-    void missingResumeCommandIsRecoveredInItsOwnPaneBesideARunningChat() throws Exception {
+    void missingResumeCommandIsRecoveredInItsOwnPaneBesideARunningChat(HerdrSessionStore.Agent agent)
+            throws Exception {
         Path helper = directory.resolve("herdr");
         Path log = directory.resolve("argv.log");
         Files.writeString(helper, """
@@ -81,7 +83,7 @@ class HerdrKiroResumeTest {
                 """);
         assertTrue(helper.toFile().setExecutable(true));
         var chats = Map.of("w1:p1", new HerdrSessionStore.Chat("running", directory),
-                "w1:p2", new HerdrSessionStore.Chat("restore-me", directory));
+                "w1:p2", new HerdrSessionStore.Chat("restore-me", directory, agent));
         var saved = new HerdrSessionStore.Tab("sylph-test", "running", directory, true, HerdrCliTheme.NORD, chats);
         String snapshot = """
                 {"agents":[{"pane_id":"w1:p1","agent":"kiro"}],"panes":[
@@ -92,7 +94,8 @@ class HerdrKiroResumeTest {
         var failures = new ArrayList<String>();
         HerdrKiroResume.restore(helper, saved, Map.of("LOG", log.toString(), "SNAPSHOT", snapshot),
                 new CompletableFuture<>(), failures::add).get(5, TimeUnit.SECONDS);
-        assertEquals(1, Files.readAllLines(log).stream().filter("--resume-id"::equals).count());
+        assertTrue(Files.readString(log).contains("--kind\n" + agent.kind + "\n"));
+        assertEquals(1, Files.readAllLines(log).stream().filter(agent.resumeArgument::equals).count());
         assertTrue(Files.readAllLines(log).contains("w1:p2"));
         assertTrue(Files.readString(log).endsWith("restore-me\n"));
         assertTrue(failures.isEmpty());

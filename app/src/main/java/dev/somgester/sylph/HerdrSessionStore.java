@@ -28,11 +28,29 @@ import java.util.UUID;
 /** Stores restore references only; conversation contents remain in the agent's own storage. */
 final class HerdrSessionStore {
 
-    record Chat(String sessionId, Path directory) {
+    enum Agent {
+        KIRO("kiro", "--resume-id"), CODEX("codex", "resume"), CLAUDE("claude", "--resume");
+
+        final String kind;
+
+        final String resumeArgument;
+
+        Agent(String kind, String resumeArgument) {
+            this.kind = kind;
+            this.resumeArgument = resumeArgument;
+        }
+    }
+
+    record Chat(String sessionId, Path directory, Agent agent) {
+        Chat(String sessionId, Path directory) {
+            this(sessionId, directory, Agent.KIRO);
+        }
+
         Chat {
+            Objects.requireNonNull(agent);
             if (sessionId == null || !sessionId.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,255}")
                     || !directory.isAbsolute()) {
-                throw new IllegalArgumentException("Invalid saved Kiro chat");
+                throw new IllegalArgumentException("Invalid saved agent chat");
             }
         }
     }
@@ -49,12 +67,13 @@ final class HerdrSessionStore {
             this(herdrSessionId, kiroSessionId, directory, inEditor, theme, Map.of());
         }
 
-        Tab captured(String pane, String sessionId, Path cwd) {
+        Tab captured(String pane, Chat chat) {
             var chats = new HashMap<>(paneSessions);
             if (pane != null) {
-                chats.put(pane, new Chat(sessionId, cwd));
+                chats.put(pane, chat);
             }
-            return new Tab(herdrSessionId, sessionId, directory, inEditor, theme, chats);
+            String legacy = chat.agent() == Agent.KIRO ? chat.sessionId() : kiroSessionId;
+            return new Tab(herdrSessionId, legacy, directory, inEditor, theme, chats);
         }
 
         Tab {
@@ -75,10 +94,15 @@ final class HerdrSessionStore {
         }
     }
 
-    record State(List<Tab> tabs, String activeSessionId) {
+    record State(List<Tab> tabs, String activeSessionId, List<Tab> recentlyClosed) {
+        State(List<Tab> tabs, String activeSessionId) {
+            this(tabs, activeSessionId, List.of());
+        }
+
         State {
             tabs = List.copyOf(tabs);
-            if (tabs.size() > 100) {
+            recentlyClosed = List.copyOf(recentlyClosed);
+            if (tabs.size() > 100 || recentlyClosed.size() > 20) {
                 throw new IllegalArgumentException("Too many saved Herdr tabs");
             }
             Set<String> ids = new HashSet<>();
@@ -97,6 +121,12 @@ final class HerdrSessionStore {
             return tabs.stream().filter(tab -> sameDirectory(tab.directory(), folder))
                     .sorted(java.util.Comparator.comparing(tab -> tab.herdrSessionId().equals(activeSessionId)))
                     .toList();
+        }
+
+        List<Tab> reopenForDirectory(Path directory) {
+            Path folder = directory.toAbsolutePath().normalize();
+            var closed = recentlyClosed.stream().filter(tab -> sameDirectory(tab.directory(), folder)).findFirst();
+            return java.util.stream.Stream.concat(closed.stream(), forDirectory(folder).stream()).toList();
         }
 
         static State empty() {
@@ -151,43 +181,53 @@ final class HerdrSessionStore {
         try {
             JsonObject root = JsonParser.parseString(StandardCharsets.UTF_8.newDecoder()
                     .decode(ByteBuffer.wrap(bytes)).toString()).getAsJsonObject();
-            requireFields(root, Set.of("version", "tabs", "activeSessionId"));
             JsonElement version = root.get("version");
             if (!version.isJsonPrimitive() || !version.getAsJsonPrimitive().isNumber()
-                    || !Set.of("1", "2").contains(version.getAsString())) {
+                    || !Set.of("1", "2", "3").contains(version.getAsString())) {
                 throw new IllegalArgumentException("Unsupported session-state version");
             }
-            JsonArray tabs = root.getAsJsonArray("tabs");
-            var loaded = new java.util.ArrayList<Tab>();
-            if (tabs.size() > 100) {
-                throw new IllegalArgumentException("Too many saved Herdr tabs");
-            }
-            for (JsonElement element : tabs) {
-                JsonObject tab = element.getAsJsonObject();
-                var fields = new HashSet<>(Set.of("herdrSessionId", "kiroSessionId", "directory", "inEditor", "theme"));
-                var chats = new HashMap<String, Chat>();
-                if (version.getAsInt() == 2) {
-                    fields.add("paneSessions");
-                    tab.getAsJsonObject("paneSessions").entrySet().forEach(entry -> {
-                        var chat = entry.getValue().getAsJsonObject();
-                        requireFields(chat, Set.of("sessionId", "directory"));
-                        chats.put(entry.getKey(), new Chat(string(chat.get("sessionId")),
-                                Path.of(string(chat.get("directory")))));
-                    });
-                }
-                requireFields(tab, fields);
-                JsonElement inEditor = tab.get("inEditor");
-                if (!inEditor.isJsonPrimitive() || !inEditor.getAsJsonPrimitive().isBoolean()) {
-                    throw new IllegalArgumentException("Expected placement flag");
-                }
-                loaded.add(new Tab(string(tab.get("herdrSessionId")), nullableString(tab.get("kiroSessionId")),
-                        Path.of(string(tab.get("directory"))), inEditor.getAsBoolean(),
-                        HerdrCliTheme.valueOf(string(tab.get("theme"))), chats));
-            }
-            return new State(loaded, nullableString(root.get("activeSessionId")));
+            int schema = version.getAsInt();
+            requireFields(root, schema == 3 ? Set.of("version", "tabs", "activeSessionId", "recentlyClosed")
+                    : Set.of("version", "tabs", "activeSessionId"));
+            var tabs = readTabs(root.getAsJsonArray("tabs"), schema, 100);
+            var closed = schema == 3 ? readTabs(root.getAsJsonArray("recentlyClosed"), schema, 20) : List.<Tab>of();
+            return new State(tabs, nullableString(root.get("activeSessionId")), closed);
         } catch (RuntimeException malformed) {
             throw new IOException("Cannot read Herdr session state; original file was kept.", malformed);
         }
+    }
+
+    private static List<Tab> readTabs(JsonArray tabs, int version, int limit) {
+        if (tabs.size() > limit) {
+            throw new IllegalArgumentException("Too many saved Herdr tabs");
+        }
+        var loaded = new java.util.ArrayList<Tab>();
+        for (JsonElement element : tabs) {
+            JsonObject tab = element.getAsJsonObject();
+            var fields = new HashSet<>(Set.of("herdrSessionId", "kiroSessionId", "directory", "inEditor", "theme"));
+            var chats = new HashMap<String, Chat>();
+            if (version >= 2) {
+                fields.add("paneSessions");
+                tab.getAsJsonObject("paneSessions").entrySet().forEach(entry -> {
+                    var chat = entry.getValue().getAsJsonObject();
+                    boolean typed = chat.has("agent");
+                    requireFields(chat, typed ? Set.of("sessionId", "directory", "agent")
+                            : Set.of("sessionId", "directory"));
+                    Agent agent = typed ? Agent.valueOf(string(chat.get("agent"))) : Agent.KIRO;
+                    chats.put(entry.getKey(), new Chat(string(chat.get("sessionId")),
+                            Path.of(string(chat.get("directory"))), agent));
+                });
+            }
+            requireFields(tab, fields);
+            JsonElement inEditor = tab.get("inEditor");
+            if (!inEditor.isJsonPrimitive() || !inEditor.getAsJsonPrimitive().isBoolean()) {
+                throw new IllegalArgumentException("Expected placement flag");
+            }
+            loaded.add(new Tab(string(tab.get("herdrSessionId")), nullableString(tab.get("kiroSessionId")),
+                    Path.of(string(tab.get("directory"))), inEditor.getAsBoolean(),
+                    HerdrCliTheme.valueOf(string(tab.get("theme"))), chats));
+        }
+        return loaded;
     }
 
     State update(java.util.function.UnaryOperator<State> change) throws IOException {
@@ -215,26 +255,9 @@ final class HerdrSessionStore {
         // Never replace an invalid or newer-format file with a blank/default state.
         load();
         JsonObject root = new JsonObject();
-        root.addProperty("version", 2);
-        JsonArray tabs = new JsonArray();
-        for (Tab saved : state.tabs()) {
-            JsonObject tab = new JsonObject();
-            tab.addProperty("herdrSessionId", saved.herdrSessionId());
-            tab.add("kiroSessionId", jsonString(saved.kiroSessionId()));
-            tab.addProperty("directory", saved.directory().toString());
-            tab.addProperty("inEditor", saved.inEditor());
-            tab.addProperty("theme", saved.theme().name());
-            var chats = new JsonObject();
-            saved.paneSessions().forEach((pane, chat) -> {
-                var record = new JsonObject();
-                record.addProperty("sessionId", chat.sessionId());
-                record.addProperty("directory", chat.directory().toString());
-                chats.add(pane, record);
-            });
-            tab.add("paneSessions", chats);
-            tabs.add(tab);
-        }
-        root.add("tabs", tabs);
+        root.addProperty("version", 3);
+        root.add("tabs", writeTabs(state.tabs()));
+        root.add("recentlyClosed", writeTabs(state.recentlyClosed()));
         root.add("activeSessionId", jsonString(state.activeSessionId()));
         byte[] bytes = (root + "\n").getBytes(StandardCharsets.UTF_8);
         if (bytes.length > MAX_BYTES) {
@@ -262,6 +285,31 @@ final class HerdrSessionStore {
         } finally {
             Files.deleteIfExists(temporary);
         }
+    }
+
+    private static JsonArray writeTabs(List<Tab> savedTabs) {
+        JsonArray tabs = new JsonArray();
+        for (Tab saved : savedTabs) {
+            JsonObject tab = new JsonObject();
+            tab.addProperty("herdrSessionId", saved.herdrSessionId());
+            tab.add("kiroSessionId", jsonString(saved.kiroSessionId()));
+            tab.addProperty("directory", saved.directory().toString());
+            tab.addProperty("inEditor", saved.inEditor());
+            tab.addProperty("theme", saved.theme().name());
+            var chats = new JsonObject();
+            saved.paneSessions().forEach((pane, chat) -> {
+                var record = new JsonObject();
+                record.addProperty("sessionId", chat.sessionId());
+                record.addProperty("directory", chat.directory().toString());
+                if (chat.agent() != Agent.KIRO) {
+                    record.addProperty("agent", chat.agent().name());
+                }
+                chats.add(pane, record);
+            });
+            tab.add("paneSessions", chats);
+            tabs.add(tab);
+        }
+        return tabs;
     }
 
     private static void requireFields(JsonObject object, Set<String> fields) {

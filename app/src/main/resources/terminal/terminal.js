@@ -39,12 +39,13 @@
             });
             fit = new FitAddon.FitAddon();
             terminal.loadAddon(fit);
-            terminal.open(document.getElementById('terminal'));
+            const container = document.getElementById('terminal');
+            terminal.open(container);
             terminal.onData(data => bridge.input(data));
             terminal.onBinary(data => bridge.binary(data));
             terminal.onResize(size => bridge.resize(size.cols, size.rows));
             setTheme(dark);
-            new ResizeObserver(resize).observe(document.body);
+            new ResizeObserver(resize).observe(container);
             resize();
         },
         write(text) { terminal.write(text, () => bridge.drained()); },

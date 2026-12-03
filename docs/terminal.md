@@ -105,7 +105,7 @@ and keeps the same terminal session and output.
 
 Switching tabs preserves unsaved document text, selection, and undo history. If you return to the editor while a terminal is starting, renderer completion respects that focus choice. Shell input and output never become document edits or trigger autosave. Opening an existing sidebar file selects the document tab.
 
-## Kiro session restore
+## Agent session restore
 
 Choose **Herdr CLI** in the terminal chooser to reopen the saved Herdr tabs
 for the current workspace or terminal starting folder. Sylph focuses the last used
@@ -121,9 +121,34 @@ Herdr session is already associated with another open tab, Sylph focuses that ta
 The checkout-local state file is `.sylph/last-session.json` when launched through
 `run.sh`. Direct launches without `SYLPH_UPDATE_ROOT` use
 `~/.sylph/last-session.json` instead. The checkout’s `.sylph/` directory is ignored
-by Git. Explicitly closing a terminal removes its saved entry. Exiting Sylph
-retains open-tab entries. Duplicate on a dedicated Herdr tab opens a fresh
+by Git. Closing a Sylph Herdr tab removes it from the open-tab list. The next time
+you choose Herdr in that folder, Sylph also reopens its most recently closed
+Herdr terminal. Exiting Sylph retains open-tab entries. Duplicate on a dedicated Herdr tab opens a fresh
 session. Kiro stores conversation history separately.
+
+### Codex and Claude Code
+
+After installing and launching each CLI once, run `./init.sh` or
+`./scripts/setup-herdr-agents.sh` to install Herdr's official integrations.
+Setup updates the installed agents' user configuration through Herdr. If Codex
+asks you to approve the Herdr hook, review both the Herdr hook and the Sylph capture hook in `/hooks`. The hooks require Python 3.
+Use the chat before closing the terminal so the CLI has a session to resume.
+If an already running Herdr server inherited another Codex thread ID, use
+`env -u CODEX_THREAD_ID codex resume` in its pane and select the intended chat.
+New Sylph Herdr servers start with that inherited thread ID cleared. Plain
+`codex` and `codex resume` inside those panes use a local Codex process when
+the CLI supports `--no-daemon`, so the hooks receive the pane's environment.
+
+Start `codex` or `claude` inside a Sylph Herdr pane. Herdr records each agent's
+session ID in that pane. Sylph also saves the ID and agent in its local session
+file so it can recover an idle pane if Herdr lost the resume record. Herdr resumes with `codex resume <id>` or
+`claude --resume <id>` after restarting its server. Leave the internal panes in
+the Herdr layout when closing the outer Sylph terminal. A pane explicitly
+deleted inside Herdr must be reopened from the agent's own session picker.
+See [Herdr integrations](https://herdr.dev/tui/docs/integrations/) and
+[session restore](https://herdr.dev/tui/docs/session-state/).
+
+### Kiro CLI
 
 When `kiro-cli` starts in a new Sylph-managed Herdr pane, the launcher observes
 Kiro's successful session creation and load replies through a private FIFO. It
@@ -175,7 +200,7 @@ Herdr shells can reconnect when Sylph creates a replacement listener. This file 
 also ignored by Git; it is separate from the saved tab/session references.
 Unknown or closed tabs cannot be added by hook events. Unrelated and nested-agent
 events are ignored. Closing the app stops its listener but retains saved session
-IDs; explicit tab close still removes the tab's saved entry.
+IDs. Closed tabs stop accepting capture events until reopened.
 
 The installer writes a versioned JSON document with a `hooks` array. Kiro CLI
 2.21.4 logs a schema warning and skips older, unwrapped definitions.

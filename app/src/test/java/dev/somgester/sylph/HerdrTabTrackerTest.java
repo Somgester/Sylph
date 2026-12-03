@@ -32,10 +32,16 @@ class HerdrTabTrackerTest {
             tracker.removed(first.herdrSessionId());
             tracker.selected(second.herdrSessionId());
             tracker.flushed().get(5, TimeUnit.SECONDS);
-            assertEquals(new HerdrSessionStore.State(List.of(second), second.herdrSessionId()), store.load());
+            assertEquals(new HerdrSessionStore.State(List.of(second), second.herdrSessionId(), List.of(first)),
+                    store.load());
+            assertEquals(List.of(first, second), tracker.savedFor(directory).get(5, TimeUnit.SECONDS));
             tracker.removed(second.herdrSessionId());
             tracker.flushed().get(5, TimeUnit.SECONDS);
-            assertEquals(HerdrSessionStore.State.empty(), store.load());
+            assertTrue(store.load().tabs().isEmpty());
+            assertEquals(List.of(second), tracker.savedFor(directory).get(5, TimeUnit.SECONDS));
+            tracker.opened(second);
+            tracker.flushed().get(5, TimeUnit.SECONDS);
+            assertTrue(store.load().recentlyClosed().isEmpty());
             assertTrue(failures.isEmpty());
         }
     }

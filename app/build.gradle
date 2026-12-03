@@ -82,7 +82,7 @@ distributions {
     main {
         contents {
             from("$rootDir/scripts") {
-                include 'herdr-shell/herdr', 'herdr-shell/kiro-cli', 'kiro-session-hook.py'
+                include 'herdr-shell/herdr', 'herdr-shell/kiro-cli', 'herdr-shell/codex', 'kiro-session-hook.py'
                 into 'lib/herdr'
                 filePermissions {
                     unix('755')
