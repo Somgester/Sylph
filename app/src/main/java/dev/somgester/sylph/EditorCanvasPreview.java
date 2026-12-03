@@ -4,7 +4,11 @@ import java.util.function.BiConsumer;
 import javafx.beans.InvalidationListener;
 import javafx.beans.value.ChangeListener;
 import javafx.beans.value.ObservableBooleanValue;
+import javafx.geometry.Bounds;
 import javafx.geometry.Point2D;
+import javafx.scene.AccessibleAction;
+import javafx.scene.AccessibleAttribute;
+import javafx.scene.AccessibleRole;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ToggleButton;
@@ -55,7 +59,7 @@ final class EditorCanvasPreview extends BorderPane implements AutoCloseable {
         this.session = session;
         this.source = source;
         this.darkTheme = darkTheme;
-        canvas = new EditorCanvas(session);
+        canvas = new AccessibleCanvas(session);
         // Resolve positions at render time, after text and selection updates have settled.
         canvas.setSelectionSource(() -> {
             var anchor = source.offsetToPosition(source.getAnchor(), Bias.Forward);
@@ -63,7 +67,12 @@ final class EditorCanvasPreview extends BorderPane implements AutoCloseable {
             return new EditorCanvas.Selection(new EditorCanvas.Position(anchor.getMajor(), anchor.getMinor()),
                     new EditorCanvas.Position(caret.getMajor(), caret.getMinor()));
         });
-        selectionListener = observable -> canvas.requestLayout();
+        selectionListener = observable -> {
+            canvas.requestLayout();
+            canvas.notifyAccessibleAttributeChanged(AccessibleAttribute.CARET_OFFSET);
+            canvas.notifyAccessibleAttributeChanged(AccessibleAttribute.SELECTION_START);
+            canvas.notifyAccessibleAttributeChanged(AccessibleAttribute.SELECTION_END);
+        };
         source.anchorProperty().addListener(selectionListener);
         source.caretPositionProperty().addListener(selectionListener);
         canvas.setId("canvas-preview-surface");
@@ -115,6 +124,7 @@ final class EditorCanvasPreview extends BorderPane implements AutoCloseable {
             boolean editing = editMode.isSelected();
             title.setText(editing ? "Canvas Editor" : "Canvas Preview · Read-only");
             canvas.setComposition("");
+            canvas.notifyAccessibleAttributeChanged(AccessibleAttribute.EDITABLE);
             canvas.setInputMethodRequests(editing ? inputRequests : null);
             canvas.setOnInputMethodTextChanged(editing ? this::composeInCanvas : null);
             canvas.requestFocus();
@@ -128,6 +138,7 @@ final class EditorCanvasPreview extends BorderPane implements AutoCloseable {
         textListener = (observable, previous, text) -> {
             canvas.setComposition("");
             canvas.refresh();
+            canvas.notifyAccessibleAttributeChanged(AccessibleAttribute.TEXT);
         };
         revisionListener = (observable, previous, revision) -> {
             canvas.setComposition("");
@@ -138,6 +149,7 @@ final class EditorCanvasPreview extends BorderPane implements AutoCloseable {
         editingBlockedListener = (observable, previous, blocked) -> {
             canvas.cancelDrag();
             canvas.setComposition("");
+            canvas.notifyAccessibleAttributeChanged(AccessibleAttribute.EDITABLE);
         };
         session.textProperty().addListener(textListener);
         session.documentRevisionProperty().addListener(revisionListener);
@@ -302,6 +314,89 @@ final class EditorCanvasPreview extends BorderPane implements AutoCloseable {
         } else {
             canvas.setSelectionColor(Color.web("#d9d2c5"));
             canvas.setColors(Color.web("#faf9f5"), Color.web("#141413"), Color.web("#75695b"));
+        }
+    }
+
+    private final class AccessibleCanvas extends EditorCanvas {
+        AccessibleCanvas(TextLines document) {
+            super(document);
+            setAccessibleRole(AccessibleRole.TEXT_AREA);
+            setAccessibleRoleDescription("Canvas document");
+        }
+
+        @Override
+        public Object queryAccessibleAttribute(AccessibleAttribute attribute, Object... parameters) {
+            if (closed) {
+                return super.queryAccessibleAttribute(attribute, parameters);
+            }
+            return switch (attribute) {
+                case TEXT -> source.getText();
+                case EDITABLE -> canEdit();
+                case CARET_OFFSET -> source.getCaretPosition();
+                case SELECTION_START -> source.getSelection().getStart();
+                case SELECTION_END -> source.getSelection().getEnd();
+                case LINE_FOR_OFFSET -> positionAt((int) parameters[0]).line();
+                case LINE_START -> session.offsetAt(lineIndex(parameters), 0);
+                case LINE_END -> {
+                    int line = lineIndex(parameters);
+                    yield session.offsetAt(line, session.lineText(line).length());
+                }
+                case OFFSET_AT_POINT -> {
+                    Point2D point = screenToLocal((Point2D) parameters[0]);
+                    yield point == null ? -1 : hitTest(point.getX(), point.getY())
+                            .map(position -> session.offsetAt(position.line(), position.column())).orElse(-1);
+                }
+                case BOUNDS_FOR_RANGE -> textBounds(parameters);
+                default -> super.queryAccessibleAttribute(attribute, parameters);
+            };
+        }
+
+        @Override
+        public void executeAccessibleAction(AccessibleAction action, Object... parameters) {
+            if (closed) {
+                return;
+            }
+            switch (action) {
+                case SET_TEXT_SELECTION -> {
+                    if (!session.editingBlockedProperty().get()) {
+                        source.getUndoManager().preventMerge();
+                        source.selectRange(clampOffset((int) parameters[0]), clampOffset((int) parameters[1]));
+                        verticalTargetX = Double.NaN;
+                        followCaret();
+                    }
+                }
+                case SHOW_TEXT_RANGE -> reveal(positionAt((int) parameters[0]));
+                case SET_TEXT -> {
+                    if (canEdit() && parameters[0] instanceof String text && !text.equals(source.getText())) {
+                        source.getUndoManager().preventMerge();
+                        source.replaceText(text);
+                        source.getUndoManager().preventMerge();
+                        followCaret();
+                    }
+                }
+                default -> super.executeAccessibleAction(action, parameters);
+            }
+        }
+
+        private int lineIndex(Object[] parameters) {
+            return Math.clamp((int) parameters[0], 0, session.lineCount() - 1);
+        }
+
+        private int clampOffset(int offset) {
+            return Math.clamp(offset, 0, source.getLength());
+        }
+
+        private Position positionAt(int offset) {
+            var position = source.offsetToPosition(clampOffset(offset), Bias.Forward);
+            return new Position(position.getMajor(), position.getMinor());
+        }
+
+        private Bounds[] textBounds(Object[] parameters) {
+            int start = clampOffset((int) parameters[0]);
+            int end = clampOffset((int) parameters[1]);
+            // JavaFX accessibility queries give the final character's index, inclusive.
+            return end < start || start == source.getLength() ? new Bounds[0]
+                    : visibleTextBounds(positionAt(start), positionAt(Math.min(end + 1, source.getLength())));
         }
     }
 

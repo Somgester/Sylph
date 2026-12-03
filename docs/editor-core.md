@@ -240,9 +240,16 @@ boundaries. Standard copy, cut, paste, and select-all shortcuts work in edit mod
 Input method composition appears at the caret and enters the shared document when
 committed. Select **Edit in Canvas** again to return to read-only mode.
 
+## Canvas accessibility
+
+The Canvas exposes a JavaFX text area role, document text, caret and selection,
+line offsets, and visible text bounds to assistive technologies. Accessible
+selection updates the shared source selection. Accessible text replacement
+requires **Edit in Canvas** and uses the shared undo history.
+
 ## Next review chunks
 
-1. Add native Canvas accessibility and verify input methods on desktop platforms.
+1. Verify Canvas screen-reader and input method behavior on desktop platforms.
 2. Connect highlighting and language features to the Canvas before replacing RichTextFX.
 
 These remain follow-up changes.

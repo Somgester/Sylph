@@ -12,6 +12,9 @@ import java.nio.file.Path;
 import javafx.event.Event;
 import javafx.event.EventType;
 import javafx.geometry.Point3D;
+import javafx.scene.AccessibleAction;
+import javafx.scene.AccessibleAttribute;
+import javafx.scene.AccessibleRole;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.MenuItem;
@@ -71,6 +74,39 @@ class EditorCanvasPreviewTest {
     void close() throws Exception {
         FxTestSupport.onFxThread(() -> {
             document.close();
+            return null;
+        });
+    }
+
+    @Test
+    void canvasAccessibilitySharesTheDocumentAndRespectsReadOnlyMode() throws Exception {
+        open(Files.writeString(directory.resolve("canvas-accessible.txt"), "first\nsecond"));
+        FxTestSupport.onFxThread(() -> {
+            menu().fire();
+            render();
+            EditorCanvas surface = canvas();
+            assertEquals(AccessibleRole.TEXT_AREA, surface.getAccessibleRole());
+            assertEquals("first\nsecond", surface.queryAccessibleAttribute(AccessibleAttribute.TEXT));
+            assertEquals(false, surface.queryAccessibleAttribute(AccessibleAttribute.EDITABLE));
+            assertEquals(1, surface.queryAccessibleAttribute(AccessibleAttribute.LINE_FOR_OFFSET, 7));
+            assertEquals(6, surface.queryAccessibleAttribute(AccessibleAttribute.LINE_START, 1));
+            assertEquals(12, surface.queryAccessibleAttribute(AccessibleAttribute.LINE_END, 1));
+
+            surface.executeAccessibleAction(AccessibleAction.SET_TEXT_SELECTION, 6, 12);
+            assertEquals(6, surface.queryAccessibleAttribute(AccessibleAttribute.SELECTION_START));
+            assertEquals(12, surface.queryAccessibleAttribute(AccessibleAttribute.SELECTION_END));
+            assertEquals(12, surface.queryAccessibleAttribute(AccessibleAttribute.CARET_OFFSET));
+            assertEquals("second", document.view.area().getSelectedText());
+            surface.executeAccessibleAction(AccessibleAction.SET_TEXT, "blocked");
+            assertFalse(document.session.dirtyProperty().get());
+
+            var edit = (javafx.scene.control.ToggleButton) root.lookup("#edit-in-canvas");
+            edit.fire();
+            assertEquals(true, surface.queryAccessibleAttribute(AccessibleAttribute.EDITABLE));
+            surface.executeAccessibleAction(AccessibleAction.SET_TEXT, "replacement");
+            assertEquals("replacement", document.session.textProperty().get());
+            document.view.area().undo();
+            assertEquals("first\nsecond", document.session.textProperty().get());
             return null;
         });
     }

@@ -7,6 +7,8 @@ import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import javafx.animation.AnimationTimer;
+import javafx.geometry.BoundingBox;
+import javafx.geometry.Bounds;
 import javafx.geometry.Point2D;
 import javafx.geometry.VPos;
 import javafx.scene.Cursor;
@@ -21,7 +23,7 @@ import javafx.scene.text.Font;
 import javafx.scene.text.TextAlignment;
 
 /** Renders a virtualized document surface. Its owner handles editing input. */
-final class EditorCanvas extends Region {
+class EditorCanvas extends Region {
 
     record Position(int line, int column) { }
 
@@ -337,6 +339,33 @@ final class EditorCanvas extends Region {
         double left = gutterWidth + 8 + caretX(position) - scrollX;
         double prefixWidth = metrics.measure(composition.substring(0, Math.clamp(offset, 0, composition.length())));
         return localToScreen(left + prefixWidth, (position.line() + 1) * lineHeight - scrollY);
+    }
+
+    Bounds[] visibleTextBounds(Position start, Position end) {
+        layout();
+        var viewport = LineViewport.layout(document.lineCount(), lineHeight, getHeight(), scrollY, 0);
+        double gutterWidth = metrics.measure(Integer.toString(document.lineCount())) + 16;
+        double origin = gutterWidth + 8 - scrollX;
+        List<Bounds> result = new ArrayList<>();
+        for (int line = Math.max(start.line(), viewport.firstLine());
+                line < Math.min(end.line() + 1, viewport.endLine()); line++) {
+            String text = document.lineText(line);
+            int from = line == start.line() ? start.column() : 0;
+            int to = line == end.line() ? end.column() : text.length();
+            for (var span : metrics.selectionSpans(text, from, to)) {
+                double left = Math.max(gutterWidth, origin + span.start());
+                double right = Math.min(getWidth(), origin + span.end());
+                double top = Math.max(0, viewport.lineY(line));
+                double bottom = Math.min(getHeight(), viewport.lineY(line) + lineHeight);
+                if (right > left && bottom > top) {
+                    Bounds bounds = localToScreen(new BoundingBox(left, top, right - left, bottom - top));
+                    if (bounds != null) {
+                        result.add(bounds);
+                    }
+                }
+            }
+        }
+        return result.toArray(Bounds[]::new);
     }
 
     void reveal(Position position) {
