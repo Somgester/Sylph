@@ -73,6 +73,48 @@ class EditorCanvasPreviewTest {
     }
 
     @Test
+    void optInCanvasEditsUseTheDocumentAndItsUndoHistory() throws Exception {
+        open(Files.writeString(directory.resolve("canvas-edit.txt"), "abcd"));
+        FxTestSupport.onFxThread(() -> {
+            menu().fire();
+            render();
+            var edit = (javafx.scene.control.ToggleButton) root.lookup("#edit-in-canvas");
+            EditorCanvas surface = canvas();
+            var source = document.view.area();
+            source.selectRange(1, 3);
+            var typed = new KeyEvent(KeyEvent.KEY_TYPED, "X", "", KeyCode.UNDEFINED, false, false, false, false);
+            Event.fireEvent(surface, typed);
+            assertEquals("abcd", document.session.textProperty().get());
+
+            edit.fire();
+            Event.fireEvent(surface, typed);
+            assertEquals("aXd", document.session.textProperty().get());
+            assertTrue(document.session.dirtyProperty().get());
+            source.undo();
+            assertEquals("abcd", document.session.textProperty().get());
+            source.redo();
+            assertEquals("aXd", document.session.textProperty().get());
+
+            source.moveTo(2);
+            pressCanvasKey(surface, KeyCode.ENTER);
+            assertEquals("aX\nd", source.getText());
+            pressCanvasKey(surface, KeyCode.DELETE);
+            assertEquals("aX\n", source.getText());
+            pressCanvasKey(surface, KeyCode.BACK_SPACE);
+            assertEquals("aX", document.session.textProperty().get());
+
+            edit.fire();
+            Event.fireEvent(surface, typed);
+            assertEquals("aX", document.session.textProperty().get());
+            return null;
+        });
+    }
+
+    private static void pressCanvasKey(EditorCanvas surface, KeyCode key) {
+        Event.fireEvent(surface, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", key, false, false, false, false));
+    }
+
+    @Test
     void clickingPreviewLocatesSourceAndShiftClickExtendsSelectionWithoutEditing() throws Exception {
         String text = "first\nabcd\nlast";
         open(Files.writeString(directory.resolve("click.txt"), text));

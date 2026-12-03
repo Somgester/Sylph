@@ -229,10 +229,18 @@ bounds and for zero-sized surfaces. Elapsed steps are capped so a delayed pulse
 does not cause a large viewport jump. Source text, dirty state, and undo history
 remain unchanged.
 
+## Opt-in Canvas editing
+
+Open **Show Canvas Preview**, then select **Edit in Canvas** in the right pane.
+The preview starts read-only every time it opens. While editing is enabled, typing,
+Enter, Backspace, and Delete use the same document, selection, undo history,
+and autosave path as the source editor. Use the normal undo shortcut in either pane.
+Select **Edit in Canvas** again to return to read-only mode.
+
 ## Next review chunks
 
-1. Connect custom input and editing separately, preserving selection, keyboard/IME input, clipboard,
-   accessibility, highlighting, and language-server offsets before replacing RichTextFX.
+1. Add Canvas keyboard navigation, clipboard and IME support, and accessibility.
+2. Connect highlighting and language features to the Canvas before replacing RichTextFX.
 
 These remain follow-up changes.
 

@@ -24,6 +24,17 @@
     -fx-text-fill: -shell-text;
 }
 
+#edit-in-canvas {
+    -fx-min-width: 105px;
+    -fx-pref-width: 105px;
+    -fx-text-fill: -shell-text;
+}
+
+#edit-in-canvas:selected {
+    -fx-background-color: -shell-hover;
+    -fx-border-color: -shell-accent;
+}
+
 #markdown-workspace, #canvas-preview-split {
     -fx-padding: 0;
     -fx-background-color: -shell-border;

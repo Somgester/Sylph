@@ -19,7 +19,7 @@ import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import javafx.scene.text.TextAlignment;
 
-/** Read-only rendering prototype; it does not replace the live editor or handle editing input. */
+/** Renders a virtualized document surface. Its owner handles editing input. */
 final class EditorCanvas extends Region {
 
     record Position(int line, int column) { }
@@ -314,6 +314,27 @@ final class EditorCanvas extends Region {
     void scrollTo(double value) {
         scrollY = LineViewport.layout(document.lineCount(), lineHeight, getHeight(), value, 1).scrollY();
         requestLayout();
+    }
+
+    void reveal(Position position) {
+        double top = position.line() * lineHeight;
+        if (top < scrollY) {
+            scrollTo(top);
+        } else if (top + lineHeight > scrollY + getHeight()) {
+            scrollTo(top + lineHeight - getHeight());
+        }
+
+        String line = document.lineText(position.line());
+        double gutterWidth = metrics.measure(Integer.toString(document.lineCount())) + 16;
+        double visibleWidth = Math.max(0, getWidth() - gutterWidth - 16);
+        double x = metrics.caretX(line, position.column());
+        knownWidth = Math.max(knownWidth, metrics.width(line));
+        maxScrollX = Math.max(0, knownWidth - visibleWidth);
+        if (x < scrollX) {
+            scrollToX(x);
+        } else if (x > scrollX + visibleWidth) {
+            scrollToX(x - visibleWidth);
+        }
     }
 
     // Owners call this after edits; the surface never subscribes to mutable document state.
