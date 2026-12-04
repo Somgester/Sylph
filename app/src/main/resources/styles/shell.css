@@ -444,3 +444,34 @@
     -fx-text-fill: -shell-text;
     -fx-opacity: 0.78;
 }
+.work-mode-title {
+    -fx-text-fill: -shell-text;
+    -fx-font-size: 18px;
+    -fx-font-weight: bold;
+}
+
+#work-mode-page .text-area {
+    -fx-control-inner-background: -shell-surface;
+    -fx-text-fill: -shell-text;
+    -fx-prompt-text-fill: -shell-muted;
+    -fx-highlight-fill: -shell-accent;
+}
+
+#work-mode-code {
+    -fx-font-family: monospace;
+}
+
+#work-mode-page .button, #work-mode-page .toggle-button {
+    -fx-background-color: -shell-surface;
+    -fx-border-color: -shell-border;
+    -fx-text-fill: -shell-text;
+}
+
+#work-mode-page .button:hover, #work-mode-page .toggle-button:hover,
+#work-mode-page .toggle-button:selected {
+    -fx-background-color: -shell-hover;
+}
+
+#work-mode-page .button:focused, #work-mode-page .toggle-button:focused {
+    -fx-border-color: -shell-accent;
+}

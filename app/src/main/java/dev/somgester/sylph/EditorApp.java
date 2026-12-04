@@ -20,6 +20,7 @@ import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.value.ChangeListener;
 import javafx.geometry.Insets;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
@@ -291,34 +292,38 @@ public class EditorApp extends Application {
     }
 
     private void toggleSettings() {
-        terminals.restoreTerminal();
         if (toolPageVisible && root.getCenter() == settingsPage) {
             showEditor();
         } else {
-            toolPageVisible = true;
-            if (document != null) {
-                document.setActive(false);
-            }
-            root.setLeft(null);
-            root.setCenter(settingsPage);
-            sidebarButton.setDisable(true);
-            settingsPage.requestFocus();
+            showToolPage(settingsPage);
         }
     }
 
     private void showAccount() {
+        showToolPage(accountPage);
+    }
+
+    private void showToolPage(Node page) {
+        closeWorkModePreview();
         terminals.restoreTerminal();
         toolPageVisible = true;
         if (document != null) {
             document.setActive(false);
         }
         root.setLeft(null);
-        root.setCenter(accountPage);
+        root.setCenter(page);
         sidebarButton.setDisable(true);
-        accountPage.requestFocus();
+        page.requestFocus();
+    }
+
+    private void closeWorkModePreview() {
+        if (root != null && root.getCenter() instanceof WorkModePage preview) {
+            preview.close();
+        }
     }
 
     private void showEditor() {
+        closeWorkModePreview();
         terminals.restoreTerminal();
         toolPageVisible = false;
         root.setLeft(sidebar);
@@ -483,6 +488,7 @@ public class EditorApp extends Application {
             case TERMINAL_EDITOR -> openTerminal(true);
             case SETTINGS -> toggleSettings();
             case ACCOUNT -> showAccount();
+            case WORK_MODE -> showToolPage(new WorkModePage(this::showEditor));
             case PREVIEW -> toggleMarkdownPreview();
             case AUTOSAVE -> settings.autoSaveProperty().set(!settings.autoSaveProperty().get());
             default -> throw new IllegalArgumentException("Unknown command: " + command);
@@ -1214,6 +1220,7 @@ public class EditorApp extends Application {
     }
 
     private void closeResources(boolean closeAccount) {
+        closeWorkModePreview();
         if (closeAccount && kiroCapture != null) {
             kiroCapture.close();
             try {

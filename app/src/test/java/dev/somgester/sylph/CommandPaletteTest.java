@@ -24,6 +24,8 @@ import javafx.scene.control.DialogPane;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TextArea;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.paint.Color;
@@ -89,6 +91,47 @@ class CommandPaletteTest {
                 app.closeResources();
                 stage.hide();
             }
+            return null;
+        });
+    }
+
+    @Test
+    void workModePreviewPlaysExampleAndReturnsToUnsavedEditor() throws Exception {
+        create();
+        FxTestSupport.onFxThread(() -> {
+            editor().replaceText("unsaved edit");
+            EditorShortcutsTest.press(stage.getScene(), KeyCode.P, true, false, true);
+            query().setText(">work mode");
+            assertEquals(1, results().getItems().size());
+            key(KeyCode.ENTER);
+            var scene = stage.getScene();
+            var code = (TextArea) scene.lookup("#work-mode-code");
+            assertFalse(code.isEditable());
+            assertTrue(code.getText().isEmpty());
+            assertTrue(scene.lookup("#work-mode-explanations") == null);
+            ((Button) scene.lookup("#work-mode-play")).fire();
+            var pause = (ToggleButton) scene.lookup("#work-mode-pause");
+            pause.fire();
+            assertEquals("Resume", pause.getText());
+            pause.fire();
+            assertEquals("Pause", pause.getText());
+            return null;
+        });
+        FxTestSupport.await(() -> ((ToggleButton) stage.getScene().lookup("#work-mode-pause")).isDisabled());
+        FxTestSupport.onFxThread(() -> {
+            var scene = stage.getScene();
+            assertEquals("int price = 12;\nint quantity = 3;\nint total = price * quantity;\n",
+                    ((TextArea) scene.lookup("#work-mode-code")).getText());
+            var explain = (ToggleButton) scene.lookup("#work-mode-explain");
+            explain.fire();
+            var explanations = (TextArea) scene.lookup("#work-mode-explanations");
+            assertFalse(explanations.isEditable());
+            assertTrue(explanations.getText().startsWith("Line 1  Store the price"));
+            assertTrue(explanations.getText().contains("Line 3  Multiply"));
+            explain.fire();
+            assertTrue(scene.lookup("#work-mode-explanations") == null);
+            ((Button) scene.lookup("#work-mode-back")).fire();
+            assertEquals("unsaved edit", editor().getText());
             return null;
         });
     }

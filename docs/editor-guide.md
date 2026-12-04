@@ -61,6 +61,14 @@ Reload Window rebuilds the scene and reopens the current folder and all open fil
 
 Mod+Shift+Backtick toggles the bottom terminal panel; Mod+Backtick creates a terminal tab in the editor area. Select the document tab to return to the file. Tabs provide duplicate and close controls. New shells start in the opened workspace, falling back to the active file's parent or Sylph's working directory. Duplicate uses the same starting folder and starts an independent shell. See the [terminal guide](terminal.md) for clipboard keys, lifecycle, and platform details.
 
+## Work Mode Preview
+
+Open **Work Mode Preview** from the command palette and select **Play example**.
+The built-in example appears one line at a time. Use **Pause** and **Resume** to
+control playback. **Show explanations** opens a second pane with explanations
+numbered by code line. Choose **Back to editor** or press Esc to return to your
+open tab. The example runs offline and leaves your document edits intact.
+
 ## Shortcuts
 
 Use Ctrl on Linux/Windows and Cmd on macOS wherever `Mod` appears.
@@ -77,6 +85,7 @@ Use Ctrl on Linux/Windows and Cmd on macOS wherever `Mod` appears.
 | Save | Mod+S |
 | Save As | Mod+Shift+S |
 | Toggle sidebar | Mod+B |
+| Work Mode Preview | Mod+Alt+W |
 | Settings | Mod+, |
 | Toggle Markdown preview | Mod+Shift+V |
 | Toggle terminal panel | Mod+Shift+Backtick |
