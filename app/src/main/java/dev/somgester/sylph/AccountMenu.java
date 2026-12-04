@@ -19,16 +19,9 @@ final class AccountMenu extends Button implements AutoCloseable {
 
     private final ObjectProperty<OidcClient.Profile> profile = new SimpleObjectProperty<>();
 
-    private final Runnable openAccount;
-
     private final ContextMenu menu = new ContextMenu();
 
-    private final MenuItem signIn = new MenuItem("Sign in / create account");
-
-    private final MenuItem signOut = new MenuItem("Sign out");
-
     AccountMenu(Runnable openAccount) {
-        this.openAccount = openAccount;
         setId("open-account");
         getStyleClass().add("chrome-action");
         Node guestIcon = AppIcon.symbol(AppIcon.Symbol.ACCOUNT);
@@ -59,16 +52,11 @@ final class AccountMenu extends Button implements AutoCloseable {
         VBox summary = new VBox(4, name, email);
         summary.getStyleClass().add("account-summary");
         CustomMenuItem identity = new CustomMenuItem(summary, false);
-        signIn.setId("account-menu-sign-in");
-        signIn.visibleProperty().bind(profile.isNull());
-        signIn.setOnAction(event -> openAccount.run());
-        signOut.setId("account-menu-sign-out");
-        signOut.visibleProperty().bind(profile.isNotNull());
         MenuItem manage = new MenuItem("Account settings…");
         manage.setId("account-menu-settings");
         manage.setOnAction(event -> openAccount.run());
         menu.setId("account-menu");
-        menu.getItems().setAll(identity, new SeparatorMenuItem(), signIn, signOut, new SeparatorMenuItem(), manage);
+        menu.getItems().setAll(identity, new SeparatorMenuItem(), manage);
         setContextMenu(menu);
         setOnAction(event -> {
             if (menu.isShowing()) {
@@ -81,17 +69,6 @@ final class AccountMenu extends Button implements AutoCloseable {
 
     void connect(AccountController controller) {
         profile.bind(controller.profileProperty());
-        signIn.disableProperty().bind(controller.busyProperty());
-        if (!controller.configured()) {
-            signIn.disableProperty().unbind();
-            signIn.setDisable(true);
-        }
-        signOut.disableProperty().bind(controller.busyProperty());
-        signIn.setOnAction(event -> {
-            openAccount.run();
-            controller.signIn();
-        });
-        signOut.setOnAction(event -> controller.signOut());
     }
 
     static String initials(String name) {
@@ -109,10 +86,6 @@ final class AccountMenu extends Button implements AutoCloseable {
         menu.hide();
         profile.unbind();
         profile.set(null);
-        signIn.disableProperty().unbind();
-        signOut.disableProperty().unbind();
-        signIn.setOnAction(null);
-        signOut.setOnAction(null);
         setOnAction(null);
         menu.getItems().clear();
     }

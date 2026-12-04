@@ -47,14 +47,24 @@ final class AccountController implements AutoCloseable {
 
     private boolean closed;
 
+    private final OAuthReturn browserReturn = new OAuthReturn();
+
+    private final Runnable activateWindow;
+
     AccountController(OidcClient client, Consumer<URI> browser) {
-        this.client = client;
-        this.browser = browser;
+        this(client, browser, () -> { });
     }
 
-    static AccountController environment(Consumer<URI> browser) {
+    private AccountController(OidcClient client, Consumer<URI> browser, Runnable activateWindow) {
+        this.client = client;
+        this.browser = browser;
+        this.activateWindow = activateWindow;
+    }
+
+    static AccountController environment(Consumer<URI> browser, Runnable activateWindow) {
         try {
-            return new AccountController(new OidcClient(AuthConfiguration.environment(System.getenv())), browser);
+            return new AccountController(new OidcClient(AuthConfiguration.environment(System.getenv())),
+                    browser, activateWindow);
         } catch (IllegalArgumentException error) {
             var controller = new AccountController(null, browser);
             controller.status.set("Authentication configuration is invalid. Check SYLPH_AUTH_* variables.");
@@ -113,7 +123,11 @@ final class AccountController implements AutoCloseable {
             try {
                 OidcClient.Session signedIn;
                 if (previous == null) {
-                    signedIn = client.signIn(open);
+                    signedIn = client.signIn(open, () -> browserReturn.issue(() -> Platform.runLater(() -> {
+                        if (!closed && requested == revision) {
+                            activateWindow.run();
+                        }
+                    })));
                 } else {
                     client.signOut(previous, open);
                     signedIn = null;
@@ -190,6 +204,7 @@ final class AccountController implements AutoCloseable {
     public void close() {
         cancel();
         closed = true;
+        browserReturn.close();
         clearSession();
         worker.shutdownNow();
     }

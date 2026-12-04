@@ -251,7 +251,13 @@ public class EditorApp extends Application {
         settingsPage = new SettingsPage(settings, autoSave, this::showEditor, servers, languageServers,
                 herdrCliProfile());
         if (account == null) {
-            account = AccountController.environment(uri -> getHostServices().showDocument(uri.toString()));
+            account = AccountController.environment(uri -> getHostServices().showDocument(uri.toString()), () -> {
+                if (stage.isShowing()) {
+                    stage.setIconified(false);
+                    stage.toFront();
+                    stage.requestFocus();
+                }
+            });
         }
         accountPage = new AccountPage(account, this::showEditor);
         chrome.accountMenu().connect(account);

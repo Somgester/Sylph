@@ -56,11 +56,11 @@ class AccountMenuTest {
                     assertTrue(avatar.getContextMenu().isShowing());
                     assertEquals("Guest", summary(avatar, "account-menu-name").getText());
                     assertFalse(summary(avatar, "account-menu-email").isManaged());
-                    assertTrue(item(avatar, "account-menu-sign-in").isVisible());
-                    assertFalse(item(avatar, "account-menu-sign-out").isVisible());
+                    assertSingleAccountAction(avatar);
                     avatar.getContextMenu().hide();
-                    item(avatar, "account-menu-sign-in").fire();
-                    assertTrue(item(avatar, "account-menu-sign-in").isDisable());
+                    item(avatar, "account-menu-settings").fire();
+                    assertFalse(controller.busyProperty().get());
+                    controller.signIn();
                     return null;
                 });
                 FxTestSupport.await(() -> !controller.busyProperty().get());
@@ -80,10 +80,9 @@ class AccountMenuTest {
                     assertTrue(email.isManaged());
                     assertTrue(email.getFont().getSize() < name.getFont().getSize());
                     assertEquals(Color.web(theme.equals("dark") ? "#cbd5e1" : "#413c36"), name.getTextFill());
-                    assertFalse(item(avatar, "account-menu-sign-in").isVisible());
-                    assertTrue(item(avatar, "account-menu-sign-out").isVisible());
+                    assertSingleAccountAction(avatar);
                     avatar.getContextMenu().hide();
-                    item(avatar, "account-menu-sign-out").fire();
+                    controller.signOut();
                     assertNull(controller.profileProperty().get());
                     assertEquals("", avatar.getText());
                     assertTrue(avatar.getGraphic() != null);
@@ -112,6 +111,12 @@ class AccountMenuTest {
     private static Label summary(AccountMenu avatar, String id) {
         var content = ((CustomMenuItem) avatar.getContextMenu().getItems().getFirst()).getContent();
         return (Label) content.lookup("#" + id);
+    }
+
+    private static void assertSingleAccountAction(AccountMenu avatar) {
+        assertEquals(java.util.List.of("account-menu-settings"),
+                avatar.getContextMenu().getItems().stream().filter(value -> value.getId() != null)
+                        .map(MenuItem::getId).toList());
     }
 
     private static MenuItem item(AccountMenu avatar, String id) {

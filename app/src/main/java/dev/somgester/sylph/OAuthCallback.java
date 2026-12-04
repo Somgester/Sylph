@@ -17,6 +17,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Supplier;
 
 /** One short-lived, loopback-only listener. Invalid requests never consume a legitimate login attempt. */
 final class OAuthCallback implements AutoCloseable {
@@ -30,10 +31,15 @@ final class OAuthCallback implements AutoCloseable {
     private final URI uri;
 
     OAuthCallback(int port, String path, String state, String issuer, boolean codeRequired) throws IOException {
+        this(port, path, state, issuer, codeRequired, () -> null);
+    }
+
+    OAuthCallback(int port, String path, String state, String issuer, boolean codeRequired,
+            Supplier<URI> returnTarget) throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 8);
         uri = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + path);
         server.setExecutor(worker);
-        server.createContext("/", exchange -> receive(exchange, state, issuer, codeRequired));
+        server.createContext("/", exchange -> receive(exchange, state, issuer, codeRequired, returnTarget));
         server.start();
     }
 
@@ -51,7 +57,8 @@ final class OAuthCallback implements AutoCloseable {
         }
     }
 
-    private void receive(HttpExchange exchange, String state, String issuer, boolean codeRequired) throws IOException {
+    private synchronized void receive(HttpExchange exchange, String state, String issuer, boolean codeRequired,
+            Supplier<URI> returnTarget) throws IOException {
         try (exchange) {
             if (!exchange.getRequestMethod().equals("GET")) {
                 reply(exchange, 405, "Only browser callbacks are accepted.");
@@ -81,7 +88,10 @@ final class OAuthCallback implements AutoCloseable {
                 reply(exchange, 400, "Missing authorization code.");
             } else {
                 // Send the response before unblocking the worker, which closes this server.
-                reply(exchange, 200, "Browser step complete. Return to Sylph; it will finish verification.");
+                confirmation(exchange, "Browser step complete",
+                        codeRequired ? "Return to Sylph to finish sign-in. You can close this tab."
+                                : "Return to Sylph to finish signing out. You can close this tab.",
+                        returnTarget.get());
                 result.complete(parameters);
             }
         }
@@ -108,12 +118,43 @@ final class OAuthCallback implements AutoCloseable {
                 actual.getBytes(StandardCharsets.UTF_8));
     }
 
-    private static void reply(HttpExchange exchange, int code, String text) throws IOException {
+    static void reply(HttpExchange exchange, int code, String text) throws IOException {
+        send(exchange, code, text, "text/plain", "default-src 'none'; frame-ancestors 'none'");
+    }
+
+    static void confirmation(HttpExchange exchange, String heading, String message, URI target) throws IOException {
+        // The markup uses fixed application copy and an app-generated loopback URL.
+        String button = target == null ? "" : """
+                <form action="%s" method="post"><button>Back to Sylph</button></form>
+                """.formatted(target);
+        String html = """
+                <!doctype html><html lang="en"><meta charset="utf-8">
+                <meta name="viewport" content="width=device-width,initial-scale=1">
+                <title>Sylph · Browser sign-in</title>
+                <style>
+                :root { color-scheme: light dark; font-family: system-ui,sans-serif; }
+                body { display: grid; place-items: center; min-height: 90vh; margin: 0; padding: 1rem; }
+                main { max-width: 27rem; padding: 2rem; border: 1px solid GrayText; border-radius: 1rem; }
+                h1 { margin: .4rem 0; font-size: 1.6rem; }
+                p { line-height: 1.5; }
+                button { padding: .65rem 1rem; border: 0; border-radius: .6rem;
+                         background: #176879; color: white; font: inherit; cursor: pointer; }
+                </style>
+                <main><strong>Sylph</strong><h1>%s</h1><p>%s</p>%s</main></html>
+                """.formatted(heading, message, button);
+        String formAction = target == null ? "'none'" : "http://" + target.getRawAuthority();
+        send(exchange, 200, html, "text/html",
+                "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; style-src 'unsafe-inline'; form-action "
+                        + formAction);
+    }
+
+    private static void send(HttpExchange exchange, int code, String text, String contentType, String policy)
+            throws IOException {
         byte[] body = text.getBytes(StandardCharsets.UTF_8);
-        exchange.getResponseHeaders().set("Content-Type", "text/plain; charset=utf-8");
+        exchange.getResponseHeaders().set("Content-Type", contentType + "; charset=utf-8");
         exchange.getResponseHeaders().set("Cache-Control", "no-store");
         exchange.getResponseHeaders().set("Referrer-Policy", "no-referrer");
-        exchange.getResponseHeaders().set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+        exchange.getResponseHeaders().set("Content-Security-Policy", policy);
         exchange.sendResponseHeaders(code, body.length);
         exchange.getResponseBody().write(body);
         exchange.getResponseBody().close();

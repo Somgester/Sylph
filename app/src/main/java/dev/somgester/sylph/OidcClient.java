@@ -34,6 +34,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /** Authorization code + S256 PKCE against a user-configured Keycloak issuer. No client secret. */
 final class OidcClient {
@@ -74,13 +75,17 @@ final class OidcClient {
     }
 
     Session signIn(Consumer<URI> browser) throws IOException, InterruptedException {
+        return signIn(browser, () -> null);
+    }
+
+    Session signIn(Consumer<URI> browser, Supplier<URI> returnTarget) throws IOException, InterruptedException {
         try (AuthHttp http = new AuthHttp()) {
             Metadata metadata = discover(http);
             String state = random();
             String nonce = random();
             String verifier = random();
             try (var callback = new OAuthCallback(configuration.callbackPort(), "/oauth/callback", state,
-                    configuration.issuer().toString(), true)) {
+                    configuration.issuer().toString(), true, returnTarget)) {
                 Map<String, String> authorization = new LinkedHashMap<>();
                 authorization.put("response_type", "code");
                 authorization.put("client_id", configuration.clientId());

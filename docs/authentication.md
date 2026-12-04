@@ -25,7 +25,7 @@ Open `http://localhost:8080/admin/` and use the bootstrap username/password from
 
 Changing `auth/.env` does not reset an existing administrator's password. If you change the password in the console, update the file with the current credentials before using the integration runner.
 
-In Sylph, click the round account avatar at the top right for sign-in/sign-out actions. After sign-in it shows initials; the menu shows the verified first/last name and a smaller email line. Providers without name claims fall back to the username or subject. Choose **Account settings…**, **View → Account**, or **Ctrl/Cmd+Alt+A** for the full account page. **Sign in / create account** opens Keycloak's browser page. Username/password login and registration work immediately; Google/GitHub appear after their identity providers are configured below. This is a browser password flow, not HTTP Basic authentication or a desktop password-grant flow.
+In Sylph, click the round account avatar at the top right to see the current account. After sign-in it shows initials; the menu shows the verified first/last name and a smaller email line. Providers without name claims fall back to the username or subject. Choose **Account settings…**, **View → Account**, or **Ctrl/Cmd+Alt+A** for the full account page. **Continue in browser** on the Account page opens Keycloak’s sign-in page. Sign out from the same Account page. Username/password login and registration work immediately; Google/GitHub appear after their identity providers are configured below. This is a browser password flow, not HTTP Basic authentication or a desktop password-grant flow.
 
 The imported realm requires at least eight password characters, a digit, an uppercase letter, and a special character, and enables brute-force protection. Email-based password recovery is disabled until an administrator configures mail delivery and enables it. No SMTP service or paid API is required for the initial local setup.
 
@@ -70,7 +70,7 @@ http://localhost:8080/realms/sylph/broker/github/endpoint
 
 Set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` in `auth/.env` before fresh setup. The imported provider uses alias `github`. For an existing realm, use **Identity providers → GitHub** in Keycloak to configure/update credentials instead. Use the Redirect URI displayed there as the source of truth. Keep the default account-linking protections; matching an email address alone must not silently merge accounts.
 
-After configuring either provider, use **Sign in / create account** in Sylph and choose that provider on the browser page. Installing or configuring an OAuth client does not itself verify a live sign-in; test with an actual provider account. Implementation verification covers real Keycloak password login/logout, not live Google/GitHub consent with owner credentials.
+After configuring either provider, use **Continue in browser** on Sylph’s Account page and choose that provider on the browser page. Installing or configuring an OAuth client does not itself verify a live sign-in; test with an actual provider account. Implementation verification covers real Keycloak password login/logout, not live Google/GitHub consent with owner credentials.
 
 ## Browser return to Sylph
 
@@ -94,7 +94,12 @@ If browser login reaches Sylph's callback but the app remains signed out, check 
 
 Sign-in state lives only in memory and clears when its ID token expires or Sylph exits. Reload Window retains the current in-memory account. No refresh/remember-me storage is implemented in this first chunk. **Sign out** clears native account state immediately and opens Keycloak's browser logout. Cancelling/failing browser logout leaves the app as guest, but the browser's server session may remain. Logout does not sign out the underlying Google/GitHub website account.
 
-The page provides **Cancel browser action** and **Open browser again**. Leaving Account for the editor does not stop a pending sign-in. Raw provider/token errors are never rendered, and token material is not written to preferences or files.
+The Account page provides **Cancel** and **Open browser again** during browser
+sign-in. After the browser step, select **Back to Sylph** on the confirmation
+page to bring the editor forward, then close the browser tab. If your desktop
+keeps the browser in front, switch to Sylph from the taskbar. Leaving Account for
+the editor does not stop a pending sign-in. Raw provider/token errors are never
+rendered, and token material is not written to preferences or files.
 
 ## Configuration
 
