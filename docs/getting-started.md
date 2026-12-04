@@ -140,6 +140,10 @@ bash sylph-install.sh
 ~/.local/bin/sylph
 ```
 
+Run `sylph .` to open the current folder in the sidebar, or pass another folder
+path, such as `sylph "/home/me/My Project"`. Plain `sylph` starts without
+selecting a folder. Use `~/.local/bin/sylph` if the command is outside your PATH.
+
 The bundle includes Java and a pinned Herdr CLI. **Herdr CLI** is available in
 Sylph's terminal chooser immediately after install. The installer configures
 session capture for Kiro, Codex, and Claude Code when their CLIs are on

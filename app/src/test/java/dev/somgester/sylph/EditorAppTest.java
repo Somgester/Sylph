@@ -3,18 +3,24 @@ package dev.somgester.sylph;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Method;
+import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
 import javafx.scene.Scene;
+import javafx.scene.control.Label;
 import javafx.scene.layout.BorderPane;
+import javafx.stage.Stage;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class EditorAppTest {
 
@@ -28,6 +34,33 @@ class EditorAppTest {
         }
         boolean initialized = latch.await(5, TimeUnit.SECONDS);
         assertTrue(initialized, "Timed out while initializing JavaFX toolkit");
+    }
+
+    @Test
+    void startupOpensCurrentDirectoryOnlyWhenRequested(@TempDir Path tempDir) throws Exception {
+        Path currentDirectory = Path.of(".").toRealPath();
+        onFxThread(() -> {
+            var app = new EditorApp();
+            var settings = new AppSettings(new AppSettingsTest.MemoryStore(new AppSettings.Values(true, false, 2)));
+            var scene = app.createScene(new Stage(), settings);
+            var sidebar = (Sidebar) scene.getRoot().lookup("#sidebar");
+            var status = (Label) scene.getRoot().lookup("#status");
+            try {
+                app.openStartupFolder(List.of());
+                assertNull(sidebar.getRootDirectory());
+                assertEquals("Ready", status.getText());
+
+                app.openStartupFolder(List.of(tempDir.resolve("missing folder").toString()));
+                assertNull(sidebar.getRootDirectory());
+                assertTrue(status.getText().startsWith("Could not open folder: "));
+
+                app.openStartupFolder(List.of("."));
+                assertEquals(currentDirectory, sidebar.getRootDirectory());
+            } finally {
+                app.closeResources();
+            }
+            return null;
+        });
     }
 
     @Test

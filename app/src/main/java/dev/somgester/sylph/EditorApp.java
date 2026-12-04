@@ -4,6 +4,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -146,6 +147,7 @@ public class EditorApp extends Application {
         recentFiles = new RecentFiles(RecentFiles.preferencesStore());
         createScene(primaryStage, new AppSettings(AppSettings.preferencesStore()),
                 new LanguageServerSettings(LanguageServerSettings.preferencesStore()));
+        openStartupFolder(getParameters().getRaw());
         primaryStage.show();
         String updateRoot = System.getenv("SYLPH_UPDATE_ROOT");
         if (updateRoot != null && !updateRoot.isBlank()) {
@@ -153,6 +155,28 @@ public class EditorApp extends Application {
                     () -> Platform.runLater(this::showLocalUpdateNotice));
             localUpdates.start();
         }
+    }
+
+    void openStartupFolder(List<String> arguments) {
+        if (arguments.isEmpty()) {
+            return;
+        }
+        if (arguments.size() != 1) {
+            status.setText("Pass one folder path to open a workspace.");
+            return;
+        }
+        String folder = arguments.getFirst();
+        try {
+            Path directory = Path.of(folder).toRealPath();
+            if (Files.isDirectory(directory)) {
+                openFolder(directory, sidebar, status);
+                return;
+            }
+        } catch (IOException | InvalidPathException | SecurityException invalid) {
+            status.setText("Could not open folder: " + folder);
+            return;
+        }
+        status.setText("Could not open folder: " + folder);
     }
 
     private void showLocalUpdateNotice() {
