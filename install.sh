@@ -122,6 +122,13 @@ if [[ ! -L "$launcher" ]]; then
     ln -s -- "$managed_launcher" "$launcher"
 fi
 
+if [[ -f "$version_dir/install-desktop.sh" ]]; then
+    echo "Adding Sylph to the desktop application menu..."
+    if ! XDG_DATA_HOME="$data_dir" bash "$version_dir/install-desktop.sh" "$launcher" "$version_dir/sylph.path"; then
+        echo "Could not register the desktop launcher. You can still launch Sylph from the terminal." >&2
+    fi
+fi
+
 if "$setup_hooks"; then
     echo "Setting up session capture for installed agent CLIs..."
     herdr_dir="$version_dir/lib/herdr"

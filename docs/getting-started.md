@@ -150,7 +150,9 @@ the installer. Rerun it after installing an agent to set up its hooks.
 See [Agent session restore](terminal.md#agent-session-restore).
 
 Sylph installs under `$XDG_DATA_HOME/sylph` or
-`~/.local/share/sylph` and adds a launcher in `~/.local/bin`. Rerun the
+`~/.local/share/sylph` and adds a launcher in `~/.local/bin`. Release bundles
+with desktop integration also add **Sylph** to the Linux application menu.
+Rerun the
 installer to switch to a newer bundle. Existing bundle directories remain
 available on disk. Launching Sylph requires a graphical desktop.
 

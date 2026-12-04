@@ -46,6 +46,7 @@ if [[ -e "$launcher" || -L "$launcher" ]]; then
 fi
 
 mkdir -p -- "$install_dir" "$bin_dir"
+echo "Starting Sylph installation for Linux x86-64..."
 stage="$(mktemp -d "$install_dir/.install.XXXXXXXX")"
 trap 'rm -rf -- "$stage"' EXIT
 
@@ -53,34 +54,68 @@ asset=sylph-linux-x86_64.tar.gz
 archive="$stage/$asset"
 checksum="$archive.sha256"
 if [[ -n "$local_archive" ]]; then
-    cat -- "$local_archive" > "$archive"
     cat -- "$local_archive.sha256" > "$checksum"
 else
     release=https://github.com/Somgester/Sylph/releases/latest/download
-    curl -fsSL --proto '=https' --proto-redir '=https' -o "$archive" "$release/$asset"
-    curl -fsSL --proto '=https' --proto-redir '=https' -o "$checksum" "$release/$asset.sha256"
+    download=(curl --fail --location --show-error --connect-timeout 15 --speed-limit 1024
+        --speed-time 45 --proto '=https' --proto-redir '=https')
+    echo "Fetching the latest release checksum from GitHub..."
+    "${download[@]}" --silent -o "$checksum" "$release/$asset.sha256"
 fi
 
 read -r expected _ < "$checksum"
-if [[ ! "$expected" =~ ^[a-fA-F0-9]{64}$ ]] ||
-    ! (cd "$stage" && printf '%s  %s\n' "$expected" "$asset" | sha256sum --check --status); then
-    echo "Sylph archive checksum validation failed." >&2
+if [[ ! "$expected" =~ ^[a-fA-F0-9]{64}$ ]]; then
+    echo "Sylph release checksum is invalid." >&2
     exit 1
 fi
 
-tar -xzf "$archive" -C "$stage" --no-same-owner --no-same-permissions
-bundle="$stage/sylph"
-if [[ ! -x "$bundle/bin/sylph" || ! -x "$bundle/runtime/bin/java" || ! -f "$bundle/lib/app.jar"
-    || ! -x "$bundle/lib/herdr/bin/herdr" || ! -x "$bundle/lib/herdr/setup-herdr-agents.sh"
-    || ! -x "$bundle/lib/herdr/setup-kiro-capture.sh" ]]; then
-    echo "Sylph archive is missing the application, bundled Java, or Herdr components." >&2
-    exit 1
-fi
+validate_bundle() {
+    local bundle="$1"
+    [[ -x "$bundle/bin/sylph" && -x "$bundle/runtime/bin/java" && -f "$bundle/lib/app.jar"
+        && -x "$bundle/lib/herdr/bin/herdr" && -x "$bundle/lib/herdr/setup-herdr-agents.sh"
+        && -x "$bundle/lib/herdr/setup-kiro-capture.sh" ]]
+}
 
 version_dir="$install_dir/bundle-${expected,,}"
-if [[ ! -d "$version_dir" ]]; then
-    mv -nT -- "$bundle" "$version_dir"
+if [[ -n "$local_archive" || ! -d "$version_dir" ]]; then
+    if [[ -n "$local_archive" ]]; then
+        cat -- "$local_archive" > "$archive"
+    else
+        echo "Downloading the Sylph application bundle from GitHub..."
+        if [[ -t 2 ]]; then
+            "${download[@]}" --progress-bar -o "$archive" "$release/$asset"
+        else
+            "${download[@]}" --silent -o "$archive" "$release/$asset"
+        fi
+        echo "Download complete."
+    fi
+
+    echo "Verifying Sylph archive..."
+    if ! (cd "$stage" && printf '%s  %s\n' "$expected" "$asset" | sha256sum --check --status); then
+        echo "Sylph archive checksum validation failed." >&2
+        exit 1
+    fi
+
+    echo "Extracting Sylph..."
+    tar -xzf "$archive" -C "$stage" --no-same-owner --no-same-permissions
+    bundle="$stage/sylph"
+    if ! validate_bundle "$bundle"; then
+        echo "Sylph archive is missing the application, bundled Java, or Herdr components." >&2
+        exit 1
+    fi
+    if [[ ! -d "$version_dir" ]]; then
+        mv -nT -- "$bundle" "$version_dir"
+    fi
+else
+    echo "Reusing the installed Sylph bundle."
 fi
+
+if ! validate_bundle "$version_dir"; then
+    echo "The existing Sylph bundle is incomplete at $version_dir." >&2
+    exit 1
+fi
+
+echo "Activating the Sylph bundle and setting up its launcher..."
 ln -s -- "$version_dir" "$stage/current"
 mv -fT -- "$stage/current" "$install_dir/current"
 if [[ ! -L "$launcher" ]]; then
@@ -88,6 +123,7 @@ if [[ ! -L "$launcher" ]]; then
 fi
 
 if "$setup_hooks"; then
+    echo "Setting up session capture for installed agent CLIs..."
     herdr_dir="$version_dir/lib/herdr"
     if ! PATH="$herdr_dir/bin:$PATH" "$herdr_dir/setup-herdr-agents.sh"; then
         echo "Some Codex or Claude Code hooks need additional setup." >&2

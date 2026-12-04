@@ -21,6 +21,7 @@ herdr_version="${herdr_version#herdr }"
 curl --fail --location --silent --show-error --retry 2 --connect-timeout 15 --max-time 60 \
     "https://raw.githubusercontent.com/herdrdev/herdr/v$herdr_version/LICENSE" -o "$herdr_dir/LICENSE"
 cp -- scripts/setup-herdr-agents.sh scripts/setup-kiro-capture.sh "$herdr_dir/"
+cp -- scripts/install-desktop.sh app/src/main/resources/icons/sylph.path "$stage/sylph/"
 "$JAVA_HOME/bin/jlink" --add-modules java.se,jdk.unsupported,jdk.crypto.ec,jdk.httpserver,jdk.zipfs,jdk.charsets,jdk.localedata \
     --strip-debug --no-header-files --no-man-pages --compress=2 --output "$stage/sylph/runtime"
 
