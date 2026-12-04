@@ -26,7 +26,9 @@ import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.PickResult;
@@ -107,6 +109,55 @@ class EditorTabsTest {
                 app.closeResources();
                 stage.hide();
             }
+            return null;
+        });
+    }
+
+    @Test
+    void canvasEditsSurviveUndoRedoAndReopeningASavedTab() throws Exception {
+        create(false);
+        String original = "class Cafe {}\n";
+        String edited = "class Café {}\n";
+        Path file = Files.writeString(directory.resolve("Cafe.java"), original);
+        open(file);
+
+        FxTestSupport.onFxThread(() -> {
+            var source = app.activeEditor();
+            source.getContextMenu().getItems().stream()
+                    .filter(item -> "toggle-canvas-preview".equals(item.getId())).findFirst().orElseThrow().fire();
+            scene.getRoot().applyCss();
+            scene.getRoot().layout();
+            ((ToggleButton) scene.lookup("#edit-in-canvas")).fire();
+            var canvas = scene.lookup("#canvas-preview-surface");
+            assertSame(canvas, scene.getFocusOwner());
+            source.selectRange(9, 10);
+            Event.fireEvent(canvas, new KeyEvent(KeyEvent.KEY_TYPED, "é", "", KeyCode.UNDEFINED,
+                    false, false, false, false));
+            assertEquals(edited, source.getText());
+
+            boolean mac = System.getProperty("os.name").startsWith("Mac");
+            Event.fireEvent(canvas, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.Z,
+                    false, !mac, false, mac));
+            assertEquals(original, source.getText());
+            Event.fireEvent(canvas, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.Z,
+                    true, !mac, false, mac));
+            assertEquals(edited, source.getText());
+            assertEquals(original, Files.readString(file));
+            Event.fireEvent(canvas, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.S,
+                    false, !mac, false, mac));
+            return null;
+        });
+        FxTestSupport.await(() -> ready() && edited.equals(Files.readString(file)));
+        FxTestSupport.onFxThread(() -> {
+            tabs().getTabs().getFirst().getContextMenu().getItems().getFirst().fire();
+            assertEmptyEditor();
+            return null;
+        });
+        open(file);
+        FxTestSupport.onFxThread(() -> {
+            assertEquals(edited, app.activeEditor().getText());
+            assertFalse(app.activeEditor().isUndoAvailable());
+            assertTrue(app.errors.isEmpty());
             return null;
         });
     }

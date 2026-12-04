@@ -265,10 +265,15 @@ applies the suggestion, including server-provided imports, as one undoable edit.
 
 ## Next review chunks
 
-1. Verify Canvas screen-reader and input method behavior on desktop platforms.
-2. Validate the Canvas editing path before replacing RichTextFX.
-
-These remain follow-up changes.
+1. Verify native input method composition on desktop platforms. The automated
+   test covers JavaFX composition events, including preedit, commit, and undo.
+   Canvas exposes text and selection through the JavaFX accessibility API.
+   The bundled JavaFX 21.0.2 GTK backend has no native accessibility bridge,
+   so those automated checks do not establish Orca support on Linux.
+2. Validate Canvas on the desktop before replacing RichTextFX. Headless
+   integration tests cover opening a file, editing in Canvas, undo and redo,
+   saving from Canvas focus, and closing and reopening the saved tab. Separate
+   tests cover Canvas syntax colors, diagnostics, and autocomplete.
 
 ## Verification
 
