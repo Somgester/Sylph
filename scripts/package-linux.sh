@@ -32,9 +32,8 @@ cat > "$stage/sylph/bin/sylph" <<'LAUNCHER'
 set -euo pipefail
 launcher="$(readlink -f -- "${BASH_SOURCE[0]}")"
 bundle="$(cd -- "$(dirname -- "$launcher")/.." && pwd)"
-export JAVA_HOME="$bundle/runtime"
 export PATH="$bundle/lib/herdr/bin:$PATH"
-exec "$JAVA_HOME/bin/java" \
+exec "$bundle/runtime/bin/java" \
     --module-path "$bundle/javafx" --add-modules javafx.controls,javafx.web \
     -cp "$bundle/lib/*" dev.somgester.sylph.App "$@"
 LAUNCHER

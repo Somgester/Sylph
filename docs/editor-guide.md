@@ -61,6 +61,14 @@ Reload Window rebuilds the scene and reopens the current folder and all open fil
 
 Mod+Shift+Backtick toggles the bottom terminal panel; Mod+Backtick creates a terminal tab in the editor area. Select the document tab to return to the file. Tabs provide duplicate and close controls. New shells start in the opened workspace, falling back to the active file's parent or Sylph's working directory. Duplicate uses the same starting folder and starts an independent shell. See the [terminal guide](terminal.md) for clipboard keys, lifecycle, and platform details.
 
+## Build a Gradle workspace
+
+Open the folder containing the executable `gradlew` script and select
+**Build Workspace (Gradle)** from the command palette, or press Mod+Shift+B.
+Sylph runs `./gradlew build` in a bottom terminal tab on Linux and macOS.
+Gradle builds the files saved on disk using the project's toolchain settings.
+Use a JDK compatible with the project's wrapper and save any edits before building.
+
 ## Shortcuts
 
 Use Ctrl on Linux/Windows and Cmd on macOS wherever `Mod` appears.
@@ -77,6 +85,7 @@ Use Ctrl on Linux/Windows and Cmd on macOS wherever `Mod` appears.
 | Save | Mod+S |
 | Save As | Mod+Shift+S |
 | Toggle sidebar | Mod+B |
+| Build workspace with Gradle | Mod+Shift+B |
 | Settings | Mod+, |
 | Toggle Markdown preview | Mod+Shift+V |
 | Toggle terminal panel | Mod+Shift+Backtick |

@@ -20,6 +20,7 @@ final class EditorShortcuts {
         SAVE("Save", KeyCode.S),
         SAVE_AS("Save As", KeyCode.S, KeyCombination.SHIFT_DOWN),
         SIDEBAR("Toggle Sidebar", KeyCode.B),
+        BUILD_WORKSPACE("Build Workspace (Gradle)", KeyCode.B, KeyCombination.SHIFT_DOWN),
         SETTINGS("Settings", KeyCode.COMMA),
         ACCOUNT("Account", KeyCode.A, KeyCombination.ALT_DOWN),
         PREVIEW("Preview", KeyCode.V, KeyCombination.SHIFT_DOWN),

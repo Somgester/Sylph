@@ -481,6 +481,7 @@ public class EditorApp extends Application {
             }
             case TERMINAL_PANEL -> openTerminal(false);
             case TERMINAL_EDITOR -> openTerminal(true);
+            case BUILD_WORKSPACE -> buildWorkspace();
             case SETTINGS -> toggleSettings();
             case ACCOUNT -> showAccount();
             case PREVIEW -> toggleMarkdownPreview();
@@ -512,6 +513,24 @@ public class EditorApp extends Application {
         } else {
             terminals.open(directory, inEditor);
         }
+    }
+
+    private void buildWorkspace() {
+        Path directory = sidebar.getRootDirectory();
+        if (directory == null) {
+            status.setText("Open a Gradle workspace folder before building.");
+            return;
+        }
+        Path wrapper = directory.resolve("gradlew");
+        if (!Files.isRegularFile(wrapper) || !Files.isExecutable(wrapper)) {
+            status.setText("Build requires an executable gradlew in the workspace root.");
+            return;
+        }
+        if (toolPageVisible) {
+            showEditor();
+        }
+        terminals.open(directory, false, "Gradle Build", folder -> new TerminalView(
+                new TerminalSession(folder, List.of(wrapper.toString(), "build"), System.getenv()), settings));
     }
 
     void openLastHerdrTab(Path executable, Path directory, boolean inEditor) {
@@ -813,6 +832,7 @@ public class EditorApp extends Application {
             case PREVIEW -> document != null && session.languageProperty().get() == EditorLanguage.MARKDOWN
                     && !session.busyProperty().get();
             case SIDEBAR -> !toolPageVisible;
+            case BUILD_WORKSPACE -> !System.getProperty("os.name").startsWith("Windows");
             default -> true;
         };
     }
