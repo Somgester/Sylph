@@ -65,9 +65,10 @@ Mod+Shift+Backtick toggles the bottom terminal panel; Mod+Backtick creates a ter
 
 Open **Work Mode Preview** from the command palette and select **Play example**.
 The built-in example appears one line at a time. Use **Pause** and **Resume** to
-control playback. **Show explanations** opens a second pane with explanations
-numbered by code line. Choose **Back to editor** or press Esc to return to your
-open tab. The example runs offline and leaves your document edits intact.
+control playback. Select a line marked with three dots to highlight it and open
+its thought bubble. Select it again or press Esc to close the bubble. Choose
+**Back to editor** to return to your open tab. The example runs offline and
+leaves your document edits intact.
 
 ## Shortcuts
 

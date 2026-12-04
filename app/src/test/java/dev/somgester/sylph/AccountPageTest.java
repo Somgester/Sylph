@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.paint.Color;
@@ -27,6 +28,7 @@ class AccountPageTest {
             var settings = new AppSettings(new AppSettingsTest.MemoryStore(new AppSettings.Values(true, false, 2)));
             Stage stage = new Stage();
             Scene scene = app.createScene(stage, settings);
+            stage.setWidth(640);
             stage.show();
             try {
                 EditorShortcutsTest.press(scene, KeyCode.N, false, false, true);
@@ -46,7 +48,14 @@ class AccountPageTest {
                     AccountPage page = (AccountPage) ((BorderPane) scene.getRoot()).getCenter();
                     assertEquals(Color.web(dark ? "#0d0f12" : "#faf9f5"),
                             page.getBackground().getFills().getFirst().getFill());
-                    assertTrue(((Button) page.lookup("#account-sign-out")).isDisabled());
+                    var card = page.lookup(".account-card");
+                    var signIn = (Button) page.lookup("#account-sign-in");
+                    assertEquals("Guest", ((Label) page.lookup("#account-identity")).getText());
+                    assertTrue(signIn.isVisible());
+                    assertTrue(card.getBoundsInParent().getWidth() <= 540);
+                    assertTrue(signIn.getWidth() >= signIn.prefWidth(-1));
+                    assertFalse(page.lookup("#account-sign-out").isVisible());
+                    assertFalse(page.lookup("#account-cancel").isVisible());
                     EditorShortcutsTest.press(scene, KeyCode.ESCAPE, false, false, false);
                     assertFalse(((BorderPane) scene.getRoot()).getCenter() instanceof AccountPage);
                     assertEquals("unsaved guest content", editor.getText());

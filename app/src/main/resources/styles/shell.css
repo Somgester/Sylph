@@ -201,41 +201,52 @@
 }
 
 #palette-panel {
-    -fx-background-color: -shell-surface;
+    -fx-background-color: -shell-raised;
     -fx-border-color: -shell-border;
-    -fx-border-radius: 8px;
-    -fx-background-radius: 8px;
-    -fx-padding: 12px;
+    -fx-border-radius: 16px;
+    -fx-background-radius: 16px;
+    -fx-padding: 14px;
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.3), 16, 0.1, 0, 5);
 }
 
 #palette-query {
-    -fx-background-color: -shell-hover;
+    -fx-background-color: -shell-surface;
     -fx-text-fill: -shell-text;
-    -fx-prompt-text-fill: -shell-text;
+    -fx-prompt-text-fill: -shell-muted;
     -fx-border-color: -shell-accent;
-    -fx-border-radius: 4px;
-    -fx-background-radius: 4px;
+    -fx-border-radius: 10px;
+    -fx-background-radius: 10px;
+    -fx-padding: 7px 10px;
 }
 
 #palette-results {
-    -fx-background-color: -shell-surface;
+    -fx-background-color: transparent;
     -fx-pref-height: 240px;
     -fx-border-width: 0;
 }
 
 #palette-results .list-cell {
-    -fx-background-color: -shell-surface;
+    -fx-background-color: transparent;
+    -fx-background-radius: 8px;
     -fx-text-fill: -shell-text;
     -fx-padding: 8px;
 }
 
-#palette-results .list-cell:filled:selected {
+#palette-results .list-cell:filled:hover {
     -fx-background-color: -shell-hover;
 }
 
-#palette-results .label, #palette-status {
+#palette-results .list-cell:filled:selected {
+    -fx-background-color: -shell-brand-surface;
+}
+
+#palette-results .label {
     -fx-text-fill: -shell-text;
+}
+
+#palette-status {
+    -fx-text-fill: -shell-muted;
+    -fx-padding: 0 3px;
 }
 
 #palette-results .palette-result-text {
@@ -256,7 +267,11 @@
 #workspace-actions {
     -fx-background-color: -shell-raised;
     -fx-border-color: -shell-border;
-    -fx-border-width: 0 0 1px 0;
+    -fx-background-insets: 4px 6px 2px;
+    -fx-border-insets: 4px 6px 2px;
+    -fx-background-radius: 10px;
+    -fx-border-radius: 10px;
+    -fx-padding: 7px 12px;
 }
 
 #workspace-actions .label {
@@ -268,6 +283,8 @@
 
 #sidebar .tree-cell {
     -fx-background-color: transparent;
+    -fx-background-insets: 1px 6px;
+    -fx-background-radius: 8px;
     -fx-text-fill: -shell-text;
 }
 
@@ -284,7 +301,7 @@
 }
 
 #sidebar .tree-cell:filled:selected {
-    -fx-background-color: -shell-hover;
+    -fx-background-color: -shell-brand-surface;
     -fx-text-fill: -shell-accent;
 }
 
@@ -318,8 +335,11 @@
 
 #editor-tabs .tab, #terminal-panel .tab {
     -fx-background-color: transparent;
+    -fx-background-radius: 8px;
     -fx-border-color: transparent;
-    -fx-border-width: 0 0 2px 0;
+    -fx-border-radius: 8px;
+    -fx-background-insets: 1px 2px 2px;
+    -fx-border-insets: 1px 2px 2px;
     -fx-padding: 5px 10px;
 }
 
@@ -328,7 +348,7 @@
 }
 
 #editor-tabs .tab:selected, #terminal-panel .tab:selected {
-    -fx-background-color: -shell-hover;
+    -fx-background-color: -shell-brand-surface;
     -fx-border-color: -shell-accent;
 }
 
@@ -346,16 +366,21 @@
 
 .terminal-duplicate {
     -fx-background-color: transparent;
+    -fx-background-radius: 6px;
     -fx-text-fill: -shell-text;
     -fx-padding: 0 4;
 }
 
-.terminal-duplicate:hover {
+.terminal-duplicate:hover, .terminal-duplicate:focused {
     -fx-background-color: -shell-hover;
     -fx-text-fill: -shell-accent;
 }
 
 .terminal-status {
+    -fx-background-color: -shell-raised;
+    -fx-border-color: -shell-border;
+    -fx-border-width: 1px 0 0;
+    -fx-text-fill: -shell-muted;
     -fx-padding: 3 8;
     -fx-font-size: 11px;
 }
@@ -405,10 +430,10 @@
 
 .terminal-chooser .terminal-choice,
 .terminal-chooser .terminal-chooser-cancel {
-    -fx-background-color: -shell-surface;
-    -fx-background-radius: 8px;
+    -fx-background-color: -shell-raised;
+    -fx-background-radius: 12px;
     -fx-border-color: -shell-border;
-    -fx-border-radius: 8px;
+    -fx-border-radius: 12px;
     -fx-text-fill: -shell-text;
     -fx-cursor: hand;
 }
@@ -444,27 +469,63 @@
     -fx-text-fill: -shell-text;
     -fx-opacity: 0.78;
 }
-.work-mode-title {
+#work-mode-page .work-mode-title {
     -fx-text-fill: -shell-text;
-    -fx-font-size: 18px;
+    -fx-font-size: 22px;
     -fx-font-weight: bold;
 }
 
-#work-mode-page .text-area {
-    -fx-control-inner-background: -shell-surface;
-    -fx-text-fill: -shell-text;
-    -fx-prompt-text-fill: -shell-muted;
-    -fx-highlight-fill: -shell-accent;
+#work-mode-page .work-mode-hint {
+    -fx-text-fill: -shell-muted;
 }
 
-#work-mode-code {
+#work-mode-page .work-mode-surface, #work-mode-page .work-mode-surface > .viewport {
+    -fx-background-color: -shell-surface;
+    -fx-background-radius: 12px;
+}
+
+#work-mode-page .work-mode-surface {
+    -fx-border-color: -shell-border;
+    -fx-border-radius: 12px;
+    -fx-padding: 8px;
+}
+
+#work-mode-page .work-mode-line-number, #work-mode-page .work-mode-line-code {
     -fx-font-family: monospace;
+    -fx-font-size: 14px;
+    -fx-text-fill: -shell-text;
+}
+
+#work-mode-page .work-mode-line-number {
+    -fx-text-fill: -shell-muted;
+    -fx-min-width: 30px;
+    -fx-alignment: center-right;
+}
+
+#work-mode-page .work-mode-thought {
+    -fx-background-color: -shell-brand-surface;
+    -fx-background-radius: 20px;
+    -fx-padding: 1px 9px;
+    -fx-text-fill: -shell-text;
 }
 
 #work-mode-page .button, #work-mode-page .toggle-button {
     -fx-background-color: -shell-surface;
+    -fx-background-radius: 7px;
     -fx-border-color: -shell-border;
+    -fx-border-radius: 7px;
     -fx-text-fill: -shell-text;
+}
+
+#work-mode-page .work-mode-play {
+    -fx-background-color: -shell-brand-surface;
+}
+
+#work-mode-page .work-mode-line {
+    -fx-alignment: center-left;
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 7px 10px;
 }
 
 #work-mode-page .button:hover, #work-mode-page .toggle-button:hover,
@@ -472,6 +533,56 @@
     -fx-background-color: -shell-hover;
 }
 
+#work-mode-page .work-mode-line:explaining {
+    -fx-background-color: -shell-brand-surface;
+    -fx-border-color: -shell-accent;
+}
+
 #work-mode-page .button:focused, #work-mode-page .toggle-button:focused {
     -fx-border-color: -shell-accent;
+}
+
+#work-mode-annotation {
+    -fx-padding: 3px 12px 12px 46px;
+    -fx-alignment: top-left;
+}
+
+#work-mode-page .work-mode-bubble {
+    -fx-max-width: 380px;
+}
+
+#work-mode-page .work-mode-cloud {
+    -fx-shape: "M 24 22 C 23 10 48 4 72 13 C 89 0 121 0 142 12 C 167 0 198 2 218 13 C 246 4 273 10 274 23 C 303 27 310 52 289 63 C 300 78 274 95 250 88 C 229 101 200 99 179 90 C 156 102 126 100 105 90 C 80 101 52 97 38 84 C 13 90 0 70 13 59 C -7 47 0 27 24 22 Z";
+    -fx-background-color: -shell-raised;
+    -fx-border-color: -shell-border;
+}
+
+#work-mode-page .work-mode-bubble-message {
+    -fx-padding: 19px 26px 18px 26px;
+}
+
+#work-mode-page .work-mode-bubble .label {
+    -fx-text-fill: -shell-text;
+}
+
+#work-mode-page .work-mode-bubble-heading {
+    -fx-font-weight: bold;
+}
+
+#work-mode-page .work-mode-bubble-dot, #work-mode-page .work-mode-bubble-dot-small {
+    -fx-background-color: -shell-accent;
+    -fx-background-radius: 10px;
+    -fx-translate-x: 14px;
+}
+
+#work-mode-page .work-mode-bubble-dot {
+    -fx-min-width: 7px;
+    -fx-max-width: 7px;
+    -fx-min-height: 7px;
+}
+
+#work-mode-page .work-mode-bubble-dot-small {
+    -fx-min-width: 4px;
+    -fx-max-width: 4px;
+    -fx-min-height: 4px;
 }

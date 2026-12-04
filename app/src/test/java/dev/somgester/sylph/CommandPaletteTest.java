@@ -3,6 +3,7 @@ package dev.somgester.sylph;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,6 +14,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import javafx.application.Platform;
+import javafx.css.PseudoClass;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -24,10 +26,11 @@ import javafx.scene.control.DialogPane;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.TextField;
-import javafx.scene.control.TextArea;
+import javafx.scene.control.Label;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Text;
 import javafx.stage.Stage;
@@ -105,10 +108,11 @@ class CommandPaletteTest {
             assertEquals(1, results().getItems().size());
             key(KeyCode.ENTER);
             var scene = stage.getScene();
-            var code = (TextArea) scene.lookup("#work-mode-code");
-            assertFalse(code.isEditable());
-            assertTrue(code.getText().isEmpty());
-            assertTrue(scene.lookup("#work-mode-explanations") == null);
+            scene.getRoot().applyCss();
+            scene.getRoot().layout();
+            var code = (VBox) scene.lookup("#work-mode-code");
+            assertTrue(code.getChildren().isEmpty());
+            assertNull(scene.lookup("#work-mode-annotation"));
             ((Button) scene.lookup("#work-mode-play")).fire();
             var pause = (ToggleButton) scene.lookup("#work-mode-pause");
             pause.fire();
@@ -120,16 +124,33 @@ class CommandPaletteTest {
         FxTestSupport.await(() -> ((ToggleButton) stage.getScene().lookup("#work-mode-pause")).isDisabled());
         FxTestSupport.onFxThread(() -> {
             var scene = stage.getScene();
-            assertEquals("int price = 12;\nint quantity = 3;\nint total = price * quantity;\n",
-                    ((TextArea) scene.lookup("#work-mode-code")).getText());
-            var explain = (ToggleButton) scene.lookup("#work-mode-explain");
-            explain.fire();
-            var explanations = (TextArea) scene.lookup("#work-mode-explanations");
-            assertFalse(explanations.isEditable());
-            assertTrue(explanations.getText().startsWith("Line 1  Store the price"));
-            assertTrue(explanations.getText().contains("Line 3  Multiply"));
-            explain.fire();
-            assertTrue(scene.lookup("#work-mode-explanations") == null);
+            assertEquals(3, ((VBox) scene.lookup("#work-mode-code")).getChildren().size());
+            var first = (Button) scene.lookup("#work-mode-line-1");
+            var third = (Button) scene.lookup("#work-mode-line-3");
+            var explaining = PseudoClass.getPseudoClass("explaining");
+            first.fire();
+            assertTrue(first.getPseudoClassStates().contains(explaining));
+            assertEquals("Store the price of one item.", ((Label) scene.lookup("#work-mode-explanation")).getText());
+            assertSame(first.getParent(), scene.lookup("#work-mode-annotation").getParent());
+            third.fire();
+            assertFalse(first.getPseudoClassStates().contains(explaining));
+            assertTrue(third.getPseudoClassStates().contains(explaining));
+            var explanation = (Label) scene.lookup("#work-mode-explanation");
+            assertEquals("Multiply to find the total price.", explanation.getText());
+            for (boolean dark : new boolean[] {true, false}) {
+                settings.darkThemeProperty().set(dark);
+                scene.getRoot().applyCss();
+                scene.getRoot().layout();
+                assertEquals(Color.web(dark ? "#06b6d4" : "#a9583e"),
+                        third.getBorder().getStrokes().getFirst().getTopStroke());
+                var cloud = (javafx.scene.layout.Region) scene.lookup(".work-mode-cloud");
+                assertTrue(cloud.getShape() != null);
+                assertTrue(cloud.getWidth() > explanation.getWidth());
+            }
+            EditorShortcutsTest.press(scene, KeyCode.ESCAPE, false, false, false);
+            assertNull(scene.lookup("#work-mode-annotation"));
+            assertFalse(third.getPseudoClassStates().contains(explaining));
+            assertTrue(scene.lookup("#work-mode-page").isVisible());
             ((Button) scene.lookup("#work-mode-back")).fire();
             assertEquals("unsaved edit", editor().getText());
             return null;

@@ -271,7 +271,9 @@ public class EditorApp extends Application {
                         || !TerminalView.ownsFocus(scene));
         scene.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             if (!palette.isVisible() && toolPageVisible && event.getCode() == KeyCode.ESCAPE) {
-                showEditor();
+                if (!(root.getCenter() instanceof WorkModePage preview) || !preview.dismissExplanation()) {
+                    showEditor();
+                }
                 event.consume();
             }
         });
