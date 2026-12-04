@@ -138,6 +138,7 @@ final class EditorView extends StackPane implements AutoCloseable {
         if (canvasPreview == null) {
             canvasPreview = new EditorCanvasPreview(session, darkTheme, area,
                     this::toggleCanvasPreview, this::navigateFromCanvas, this::updateLanguageSurface);
+            canvasPreview.setDiagnosticSeverity(this::diagnosticSeverity);
             getChildren().remove(scrolling);
             canvasSplit = new SplitPane(scrolling, canvasPreview);
             canvasSplit.setId("canvas-preview-split");
@@ -184,6 +185,26 @@ final class EditorView extends StackPane implements AutoCloseable {
         return languageSurface.get();
     }
 
+    boolean completionFocus() {
+        return area.isFocused() || (canvasPreview != null && canvasPreview.focusedSurface() != null
+                && canvasPreview.editingEnabled());
+    }
+
+    javafx.geometry.Bounds completionCaretBounds() {
+        return area.isFocused() ? area.getCaretBounds().orElse(null)
+                : canvasPreview == null ? null : canvasPreview.caretBounds();
+    }
+
+    void refreshCanvasDiagnostics() {
+        if (canvasPreview != null) {
+            canvasPreview.refreshSyntax();
+        }
+    }
+
+    int diagnosticSeverity(int line) {
+        return languageFeatures == null ? 0 : languageFeatures.diagnosticSeverity(line);
+    }
+
     void followCanvasLanguageResult() {
         if (canvasPreview != null && canvasPreview.focusedSurface() != null) {
             canvasPreview.followCaret();
@@ -207,6 +228,7 @@ final class EditorView extends StackPane implements AutoCloseable {
             languageFeatures = null;
         }
         languageFeaturesAvailable.set(false);
+        refreshCanvasDiagnostics();
     }
 
     void installContextMenu(Runnable onPreview) {

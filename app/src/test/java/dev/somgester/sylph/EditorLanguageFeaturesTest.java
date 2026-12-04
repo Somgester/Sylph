@@ -90,6 +90,38 @@ class EditorLanguageFeaturesTest {
     }
 
     @Test
+    void editableCanvasShowsDiagnosticsAndAcceptsServerCompletion() throws Exception {
+        start("features", TEXT);
+        FxTestSupport.await(() -> document.view.diagnosticSeverity(0) == 1);
+        FxTestSupport.onFxThread(() -> {
+            document.view.installContextMenu(() -> { });
+            document.view.area().getContextMenu().getItems().stream()
+                    .filter(item -> "toggle-canvas-preview".equals(item.getId())).findFirst().orElseThrow().fire();
+            document.view.applyCss();
+            document.view.layout();
+            var surface = document.view.lookup("#canvas-preview-surface");
+            assertEquals(javafx.scene.paint.Color.web("#ff9ba1"),
+                    surface.snapshot(null, null).getPixelReader().getColor(5, 10));
+            ((javafx.scene.control.ToggleButton) document.view.lookup("#edit-in-canvas")).fire();
+            surface.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.SPACE,
+                    false, true, false, false));
+            return null;
+        });
+        FxTestSupport.await(() -> completions().isVisible() && completions().getItems().stream()
+                .anyMatch(item -> item.toString().equals("alphaServer")));
+        FxTestSupport.onFxThread(() -> {
+            var surface = document.view.lookup("#canvas-preview-surface");
+            surface.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.TAB,
+                    false, false, false, false));
+            assertEquals("import sample;\nalphaLocal\nalphaServer", document.session.textProperty().get());
+            assertTrue(surface.isFocused());
+            document.view.area().undo();
+            assertEquals(TEXT, document.session.textProperty().get());
+            return null;
+        });
+    }
+
+    @Test
     void immediateAutosavePersistsTheEntireCompletion() throws Exception {
         start("features", TEXT);
         FxTestSupport.onFxThread(() -> {

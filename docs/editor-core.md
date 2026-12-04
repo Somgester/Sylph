@@ -258,12 +258,15 @@ drawing, hit testing, and selection.
 
 With the Canvas focused and a language server connected, use the editor shortcuts
 for hover, Go to Definition, and Problems. Both panes share the same document and
-caret. A same-file definition scrolls the Canvas to the target.
+caret. A same-file definition scrolls the Canvas to the target. The Canvas gutter
+shows the highest diagnostic severity on each affected line. In **Edit in Canvas**
+mode, Ctrl+Space opens the same completion list as the source editor. Tab or Enter
+applies the suggestion, including server-provided imports, as one undoable edit.
 
 ## Next review chunks
 
 1. Verify Canvas screen-reader and input method behavior on desktop platforms.
-2. Connect completion and inline diagnostics to Canvas before replacing RichTextFX.
+2. Validate the Canvas editing path before replacing RichTextFX.
 
 These remain follow-up changes.
 

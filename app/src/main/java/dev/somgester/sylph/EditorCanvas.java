@@ -56,6 +56,13 @@ class EditorCanvas extends Region {
         requestLayout();
     }
 
+    private java.util.function.IntUnaryOperator diagnosticSeverity = line -> 0;
+
+    void setDiagnosticSeverity(java.util.function.IntUnaryOperator severity) {
+        diagnosticSeverity = severity;
+        requestLayout();
+    }
+
     private record RenderedLine(int number, String text) { }
 
     private final Canvas canvas = new Canvas();
@@ -111,6 +118,16 @@ class EditorCanvas extends Region {
     private Color background = Color.web("#0f172a");
 
     private Color foreground = Color.web("#e2e8f0");
+
+    private Color diagnosticError = Color.web("#ff9ba1");
+
+    private Color diagnosticWarning = Color.web("#e6bd85");
+
+    void setDiagnosticColors(Color error, Color warning) {
+        diagnosticError = error;
+        diagnosticWarning = warning;
+        requestLayout();
+    }
 
     private Color gutter = Color.web("#94a3b8");
 
@@ -351,6 +368,19 @@ class EditorCanvas extends Region {
         return localToScreen(left + prefixWidth, (position.line() + 1) * lineHeight - scrollY);
     }
 
+    Bounds caretBounds(Position position) {
+        Point2D bottom = inputLocation(position, 0);
+        if (bottom == null) {
+            return null;
+        }
+        Point2D local = screenToLocal(bottom);
+        if (local == null || local.getY() < lineHeight || local.getY() > getHeight()
+                || local.getX() < 0 || local.getX() > getWidth()) {
+            return null;
+        }
+        return localToScreen(new BoundingBox(local.getX(), local.getY() - lineHeight, 1, lineHeight));
+    }
+
     Bounds[] visibleTextBounds(Position start, Position end) {
         layout();
         var viewport = LineViewport.layout(document.lineCount(), lineHeight, getHeight(), scrollY, 0);
@@ -431,6 +461,11 @@ class EditorCanvas extends Region {
             graphics.setTextAlign(TextAlignment.RIGHT);
             graphics.setFill(gutter);
             graphics.fillText(Integer.toString(line + 1), gutterWidth - 8, y);
+            int severity = diagnosticSeverity.applyAsInt(line);
+            if (severity > 0) {
+                graphics.setFill(severity == 1 ? diagnosticError : diagnosticWarning);
+                graphics.fillOval(3, viewport.lineY(line) + (lineHeight - 4) / 2, 4, 4);
+            }
         }
         double availableWidth = Math.max(0, getWidth() - gutterWidth - 16);
         maxScrollX = Math.max(0, knownWidth - availableWidth);

@@ -19,13 +19,12 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.ScrollEvent;
-import javafx.scene.layout.StackPane;
 import org.fxmisc.richtext.CodeArea;
 import org.reactfx.Subscription;
 
 final class EditorCompletion implements AutoCloseable {
 
-    private final StackPane host;
+    private final EditorView host;
 
     private final CodeArea area;
 
@@ -46,16 +45,21 @@ final class EditorCompletion implements AutoCloseable {
     private final InvalidationListener caretListener = observable -> hide();
 
     private final InvalidationListener focusListener = observable -> {
-        if (!eligible()) {
-            dismiss();
-        }
+        dismiss();
     };
 
     private final InvalidationListener resizeListener = observable -> dismiss();
 
     private final EventHandler<KeyEvent> keys = this::keyPressed;
 
-    private final EventHandler<MouseEvent> mouse = event -> dismiss();
+    private final EventHandler<MouseEvent> mouse = event -> {
+        for (Node node = event.getPickResult().getIntersectedNode(); node != null; node = node.getParent()) {
+            if (node == list) {
+                return;
+            }
+        }
+        dismiss();
+    };
 
     private final EventHandler<ScrollEvent> scroll = event -> dismiss();
 
@@ -82,7 +86,7 @@ final class EditorCompletion implements AutoCloseable {
     private EditorLanguageFeatures features;
 
     @SuppressWarnings("this-escape")
-    EditorCompletion(StackPane host, CodeArea area, ObservableValue<EditorLanguage> language) {
+    EditorCompletion(EditorView host, CodeArea area, ObservableValue<EditorLanguage> language) {
         this.host = host;
         this.area = area;
         this.language = language;
@@ -108,11 +112,11 @@ final class EditorCompletion implements AutoCloseable {
         });
         host.getChildren().add(list);
         host.addEventFilter(KeyEvent.KEY_PRESSED, keys);
-        area.addEventFilter(MouseEvent.MOUSE_PRESSED, mouse);
-        area.addEventFilter(ScrollEvent.SCROLL, scroll);
+        host.addEventFilter(MouseEvent.MOUSE_PRESSED, mouse);
+        host.addEventFilter(ScrollEvent.SCROLL, scroll);
         area.caretPositionProperty().addListener(caretListener);
         area.selectionProperty().addListener(caretListener);
-        area.focusedProperty().addListener(focusListener);
+        host.languageSurfaceProperty().addListener(focusListener);
         area.editableProperty().addListener(focusListener);
         area.sceneProperty().addListener(focusListener);
         host.widthProperty().addListener(resizeListener);
@@ -134,11 +138,12 @@ final class EditorCompletion implements AutoCloseable {
     }
 
     private boolean eligible() {
-        if (closed || !area.isEditable() || !area.isFocused() || area.getScene() == null
+        Node surface = host.focusedLanguageSurface();
+        if (closed || !host.completionFocus() || !area.isEditable() || area.getScene() == null
                 || area.getSelection().getLength() != 0) {
             return false;
         }
-        for (Node node = area; node != null; node = node.getParent()) {
+        for (Node node = surface; node != null; node = node.getParent()) {
             if (!node.isVisible()) {
                 return false;
             }
@@ -147,6 +152,9 @@ final class EditorCompletion implements AutoCloseable {
     }
 
     private void keyPressed(KeyEvent event) {
+        if (!host.completionFocus()) {
+            return;
+        }
         if (event.getCode() == KeyCode.SPACE && event.isControlDown()
                 && !event.isShiftDown() && !event.isAltDown() && !event.isMetaDown()) {
             dismiss();
@@ -246,12 +254,12 @@ final class EditorCompletion implements AutoCloseable {
     private void show() {
         host.applyCss();
         host.layout();
-        var bounds = area.getCaretBounds();
-        if (bounds.isEmpty()) {
+        var bounds = host.completionCaretBounds();
+        if (bounds == null) {
             hide();
             return;
         }
-        var below = host.screenToLocal(bounds.orElseThrow().getMinX(), bounds.orElseThrow().getMaxY());
+        var below = host.screenToLocal(bounds.getMinX(), bounds.getMaxY());
         double width = Math.min(320, host.getWidth() - 8);
         double height = Math.min(Math.min(8, list.getItems().size()) * 28 + 2, host.getHeight() - 8);
         if (width < 80 || height < 30) {
@@ -260,7 +268,7 @@ final class EditorCompletion implements AutoCloseable {
         }
         double y = below.getY();
         if (y + height > host.getHeight() - 4) {
-            y = host.screenToLocal(0, bounds.orElseThrow().getMinY()).getY() - height;
+            y = host.screenToLocal(0, bounds.getMinY()).getY() - height;
         }
         list.resizeRelocate(Math.clamp(below.getX(), 4, host.getWidth() - width - 4),
                 Math.clamp(y, 4, host.getHeight() - height - 4), width, height);
@@ -283,6 +291,7 @@ final class EditorCompletion implements AutoCloseable {
             }
             area.getUndoManager().preventMerge();
             area.requestFollowCaret();
+            host.followCanvasLanguageResult();
         }
     }
 
@@ -317,11 +326,11 @@ final class EditorCompletion implements AutoCloseable {
             textChanges.unsubscribe();
             language.removeListener(languageListener);
             host.removeEventFilter(KeyEvent.KEY_PRESSED, keys);
-            area.removeEventFilter(MouseEvent.MOUSE_PRESSED, mouse);
-            area.removeEventFilter(ScrollEvent.SCROLL, scroll);
+            host.removeEventFilter(MouseEvent.MOUSE_PRESSED, mouse);
+            host.removeEventFilter(ScrollEvent.SCROLL, scroll);
             area.caretPositionProperty().removeListener(caretListener);
             area.selectionProperty().removeListener(caretListener);
-            area.focusedProperty().removeListener(focusListener);
+            host.languageSurfaceProperty().removeListener(focusListener);
             area.editableProperty().removeListener(focusListener);
             area.sceneProperty().removeListener(focusListener);
             host.widthProperty().removeListener(resizeListener);

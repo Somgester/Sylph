@@ -175,6 +175,14 @@ final class EditorCanvasPreview extends BorderPane implements AutoCloseable {
         updateTheme();
     }
 
+    void setDiagnosticSeverity(java.util.function.IntUnaryOperator severity) {
+        canvas.setDiagnosticSeverity(severity);
+    }
+
+    Bounds caretBounds() {
+        return canvas.caretBounds(caretPosition());
+    }
+
     EditorCanvas focusedSurface() {
         return !closed && canvas.isFocused() ? canvas : null;
     }
@@ -362,9 +370,11 @@ final class EditorCanvasPreview extends BorderPane implements AutoCloseable {
     private void updateTheme() {
         if (darkTheme.get()) {
             canvas.setSelectionColor(Color.web("#164e63"));
+            canvas.setDiagnosticColors(Color.web("#ff9ba1"), Color.web("#e6bd85"));
             canvas.setColors(Color.web("#0d0f12"), Color.web("#e5e7eb"), Color.web("#7f8a9d"));
         } else {
             canvas.setSelectionColor(Color.web("#d9d2c5"));
+            canvas.setDiagnosticColors(Color.web("#9f2631"), Color.web("#794b09"));
             canvas.setColors(Color.web("#faf9f5"), Color.web("#141413"), Color.web("#75695b"));
         }
     }
@@ -467,6 +477,7 @@ final class EditorCanvasPreview extends BorderPane implements AutoCloseable {
             source.caretPositionProperty().removeListener(selectionListener);
             canvas.setSelectionSource(() -> null);
             canvas.setSyntax(line -> List.of());
+            canvas.setDiagnosticSeverity(line -> 0);
             canvas.setOnNavigate((position, extend) -> { });
             canvas.setDocument(new PieceTable());
         }

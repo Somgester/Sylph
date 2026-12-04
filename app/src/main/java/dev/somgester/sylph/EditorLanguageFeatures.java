@@ -276,7 +276,7 @@ final class EditorLanguageFeatures implements AutoCloseable {
 
     CompletableFuture<List<CompletionEdit>> complete(String text, int caret, boolean manual,
             LanguageCompletions.Result local) {
-        if (!eligible() || !area.isFocused() || !text.equals(session.textProperty().get())) {
+        if (!eligible() || !host.completionFocus() || !text.equals(session.textProperty().get())) {
             return CompletableFuture.completedFuture(List.of());
         }
         var identifier = new TextDocumentIdentifier(session.pathProperty().get().toUri().toString());
@@ -462,7 +462,13 @@ final class EditorLanguageFeatures implements AutoCloseable {
         }
     }
 
+    int diagnosticSeverity(int line) {
+        return problems.stream().filter(problem -> problem.line() == line)
+                .mapToInt(problem -> problem.severity() == null ? 3 : problem.severity().getValue()).min().orElse(0);
+    }
+
     private void refreshGutter() {
+        host.refreshCanvasDiagnostics();
         area.setParagraphGraphicFactory(line -> {
             var row = new HBox();
             var marker = new Label(" ");
