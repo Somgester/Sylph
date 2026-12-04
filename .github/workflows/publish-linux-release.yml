@@ -1,0 +1,84 @@
+name: Publish Linux release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: linux-release-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event.release.prerelease && endsWith(github.event.release.tag_name, '-release')
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - name: Determine stable version
+        id: version
+        env:
+          TRIGGER_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [[ ! "$TRIGGER_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-release$ ]]; then
+            echo "Use a prerelease tag like v0.1.0-release." >&2
+            exit 1
+          fi
+          printf 'tag=%s\n' "${TRIGGER_TAG%-release}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Check Sylph
+        run: ./gradlew :app:check
+      - name: Package Linux x86-64
+        run: ./scripts/package-linux.sh
+      - name: Verify release archive
+        working-directory: app/build/releases
+        run: sha256sum --check sylph-linux-x86_64.tar.gz.sha256
+      - name: Publish stable release with installer assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          commit="$(git rev-parse HEAD)"
+          refs="$(git ls-remote origin "refs/tags/$RELEASE_TAG" "refs/tags/$RELEASE_TAG^{}")"
+          if [[ -n "$refs" ]]; then
+            tagged_commit="$(printf '%s\n' "$refs" | awk 'NR == 1 { base = $1 } /\^{}$/ { peeled = $1 }
+              END { print (peeled ? peeled : base) }')"
+            if [[ "$tagged_commit" != "$commit" ]]; then
+              echo "$RELEASE_TAG points to a different commit. Use a new version." >&2
+              exit 1
+            fi
+          fi
+
+          assets=(
+            app/build/releases/install.sh
+            app/build/releases/sylph-linux-x86_64.tar.gz
+            app/build/releases/sylph-linux-x86_64.tar.gz.sha256
+          )
+          published="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" |
+            jq -c --arg tag "$RELEASE_TAG" 'flatten | map(select(.tag_name == $tag and (.draft | not))) | first')"
+          if [[ "$published" == null ]]; then
+            gh release create "$RELEASE_TAG" "${assets[@]}" \
+              --target "$commit" --latest --generate-notes --title "Sylph $RELEASE_TAG"
+          else
+            if ! jq -e '.immutable == false and (.assets | length == 0)' <<< "$published" >/dev/null; then
+              echo "$RELEASE_TAG is already published with assets or locked. Use a new version." >&2
+              exit 1
+            fi
+            upload_url="$(jq -r '.upload_url | split("{")[0]' <<< "$published")"
+            # Upload the installer last, after its archive and checksum are available.
+            for index in 1 2 0; do
+              asset="${assets[$index]}"
+              gh api --method POST -H 'Content-Type: application/octet-stream' \
+                --input "$asset" "$upload_url?name=${asset##*/}" --jq .name
+            done
+            release_id="$(jq -r .id <<< "$published")"
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$release_id" -f make_latest=true >/dev/null
+          fi

@@ -159,11 +159,13 @@ To build the release files and exercise the installer locally on Linux x86-64:
 ./install.sh --archive app/build/releases/sylph-linux-x86_64.tar.gz
 ```
 
-To create a release, push a version tag such as `v0.1.0` after the workflow
-is committed to the tagged revision. GitHub Actions runs the checks, builds
-the Linux bundle, and attaches the installer, archive, and checksum to a
-draft under **Releases**. Review the draft and publish it as the latest release
-when ready. The installer downloads the latest published release.
+To publish an automated release, first push the workflow code. In GitHub
+**Releases**, create a prerelease with a tag such as `v0.1.0-release` pointing
+to the commit to ship, then publish that prerelease. GitHub Actions checks and
+packages that commit, creates the stable tag `v0.1.0`, and publishes the stable
+release with the installer, archive, and checksum. The installer downloads
+the latest stable release.
 
-For a manual release, upload the three files from `app/build/releases/` to
-the same draft. Use the generated archive and its matching checksum.
+If a stable release already exists for the same commit and has no assets, the
+workflow adds the files to that release. Use a new version when the stable tag
+points to another commit or the published release already has assets.
