@@ -35,6 +35,9 @@ final class EditorView extends StackPane implements AutoCloseable {
 
     private EditorCanvasPreview canvasPreview;
 
+    private final javafx.beans.property.ReadOnlyObjectWrapper<javafx.scene.Node> languageSurface =
+            new javafx.beans.property.ReadOnlyObjectWrapper<>();
+
     private SplitPane canvasSplit;
 
     private final Subscription editorTextChanges;
@@ -113,6 +116,7 @@ final class EditorView extends StackPane implements AutoCloseable {
                 () -> !closed && !session.editingBlockedProperty().get()));
         historyListener = (observable, previous, available) -> updateHistoryAvailability();
         observeHistory();
+        area.focusedProperty().addListener((observable, before, after) -> updateLanguageSurface());
         highlighter = new SyntaxHighlighter(area, session.languageProperty());
         highlighter.setOnStylesChanged(() -> {
             if (canvasPreview != null) {
@@ -133,7 +137,7 @@ final class EditorView extends StackPane implements AutoCloseable {
         completion.dismiss();
         if (canvasPreview == null) {
             canvasPreview = new EditorCanvasPreview(session, darkTheme, area,
-                    this::toggleCanvasPreview, this::navigateFromCanvas);
+                    this::toggleCanvasPreview, this::navigateFromCanvas, this::updateLanguageSurface);
             getChildren().remove(scrolling);
             canvasSplit = new SplitPane(scrolling, canvasPreview);
             canvasSplit.setId("canvas-preview-split");
@@ -150,6 +154,7 @@ final class EditorView extends StackPane implements AutoCloseable {
             canvasVisible.set(false);
         }
         area.requestFocus();
+        updateLanguageSurface();
     }
 
     private void navigateFromCanvas(EditorCanvas.Position position, boolean extend) {
@@ -164,6 +169,25 @@ final class EditorView extends StackPane implements AutoCloseable {
 
     void setOnDefinition(Consumer<Location> action) {
         onDefinition = action;
+    }
+
+    private void updateLanguageSurface() {
+        var canvas = canvasPreview == null ? null : canvasPreview.focusedSurface();
+        languageSurface.set(canvas != null ? canvas : area.isFocused() ? area : null);
+    }
+
+    javafx.beans.property.ReadOnlyObjectProperty<javafx.scene.Node> languageSurfaceProperty() {
+        return languageSurface.getReadOnlyProperty();
+    }
+
+    javafx.scene.Node focusedLanguageSurface() {
+        return languageSurface.get();
+    }
+
+    void followCanvasLanguageResult() {
+        if (canvasPreview != null && canvasPreview.focusedSurface() != null) {
+            canvasPreview.followCaret();
+        }
     }
 
     void attachLanguageServer(LanguageServerConnection connection, LanguageServerDocument binding) {

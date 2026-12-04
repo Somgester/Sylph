@@ -254,10 +254,16 @@ on visible rows and refreshes when asynchronous highlighting finishes. Theme
 changes recolor the same tokens. The Canvas keeps the same text layout for
 drawing, hit testing, and selection.
 
+## Canvas language shortcuts
+
+With the Canvas focused and a language server connected, use the editor shortcuts
+for hover, Go to Definition, and Problems. Both panes share the same document and
+caret. A same-file definition scrolls the Canvas to the target.
+
 ## Next review chunks
 
 1. Verify Canvas screen-reader and input method behavior on desktop platforms.
-2. Connect language features to the Canvas before replacing RichTextFX.
+2. Connect completion and inline diagnostics to Canvas before replacing RichTextFX.
 
 These remain follow-up changes.
 

@@ -70,7 +70,7 @@ final class EditorCanvasPreview extends BorderPane implements AutoCloseable {
     @SuppressWarnings("this-escape")
     EditorCanvasPreview(EditorSession session, ObservableBooleanValue darkTheme, CodeArea source,
             Runnable onClose,
-            BiConsumer<EditorCanvas.Position, Boolean> onNavigate) {
+            BiConsumer<EditorCanvas.Position, Boolean> onNavigate, Runnable focusChanged) {
         this.session = session;
         this.source = source;
         this.darkTheme = darkTheme;
@@ -111,6 +111,7 @@ final class EditorCanvasPreview extends BorderPane implements AutoCloseable {
         editMode.getStyleClass().add("chrome-action");
         editMode.disableProperty().bind(session.editingBlockedProperty());
         canvas.focusedProperty().addListener((observable, previous, focused) -> {
+            focusChanged.run();
             if (!focused) {
                 canvas.setComposition("");
                 verticalTargetX = Double.NaN;
@@ -172,6 +173,10 @@ final class EditorCanvasPreview extends BorderPane implements AutoCloseable {
         session.editingBlockedProperty().addListener(editingBlockedListener);
         darkTheme.addListener(themeListener);
         updateTheme();
+    }
+
+    EditorCanvas focusedSurface() {
+        return !closed && canvas.isFocused() ? canvas : null;
     }
 
     boolean editingEnabled() {

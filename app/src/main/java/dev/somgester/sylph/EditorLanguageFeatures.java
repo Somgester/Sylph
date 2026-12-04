@@ -52,7 +52,7 @@ import org.fxmisc.richtext.event.MouseOverTextEvent;
 /** Editor-side language features. UI changes always validate the document snapshot on the JavaFX thread. */
 final class EditorLanguageFeatures implements AutoCloseable {
 
-    private record Snapshot(Path path, String text, int caret, long revision) { }
+    private record Snapshot(Path path, String text, int caret, long revision, Node focus) { }
 
     private record Problem(int line, DiagnosticSeverity severity, String message) { }
 
@@ -60,7 +60,7 @@ final class EditorLanguageFeatures implements AutoCloseable {
 
     private final CodeArea area;
 
-    private final StackPane host;
+    private final EditorView host;
 
     private final LanguageServerConnection connection;
 
@@ -96,15 +96,15 @@ final class EditorLanguageFeatures implements AutoCloseable {
 
     private final InvalidationListener moved = observable -> dismiss();
 
-    private final InvalidationListener focusChanged = observable -> {
-        if (!eligible()) {
-            dismiss();
-        }
-    };
+    private final InvalidationListener focusChanged = observable -> dismiss();
 
     private final EventHandler<KeyEvent> keys = this::keyPressed;
 
-    private final EventHandler<MouseOverTextEvent> mouseHover = event -> hover(event.getCharacterIndex(), false);
+    private final EventHandler<MouseOverTextEvent> mouseHover = event -> {
+        if (sourceHasFocus()) {
+            hover(event.getCharacterIndex(), false);
+        }
+    };
 
     private final EventHandler<MouseOverTextEvent> mouseExit = event -> {
         if (this.mouseHoverActive) {
@@ -123,7 +123,7 @@ final class EditorLanguageFeatures implements AutoCloseable {
     private boolean mouseHoverActive;
 
     @SuppressWarnings("this-escape")
-    EditorLanguageFeatures(StackPane host, CodeArea area, EditorSession session, LanguageServerConnection connection,
+    EditorLanguageFeatures(EditorView host, CodeArea area, EditorSession session, LanguageServerConnection connection,
             LanguageServerDocument binding, Consumer<Location> navigate, Runnable dismissCompletion) {
         this.host = host;
         this.area = area;
@@ -160,7 +160,10 @@ final class EditorLanguageFeatures implements AutoCloseable {
         close.setFocusTraversable(false);
         close.setOnAction(event -> {
             dismiss();
-            area.requestFocus();
+            var target = host.focusedLanguageSurface();
+            if (target != null) {
+                target.requestFocus();
+            }
         });
         var header = new HBox(8, title, close);
         HBox.setHgrow(title, Priority.ALWAYS);
@@ -203,7 +206,7 @@ final class EditorLanguageFeatures implements AutoCloseable {
         area.addEventHandler(MouseOverTextEvent.MOUSE_OVER_TEXT_BEGIN, mouseHover);
         area.addEventHandler(MouseOverTextEvent.MOUSE_OVER_TEXT_END, mouseExit);
         area.caretPositionProperty().addListener(moved);
-        area.focusedProperty().addListener(focusChanged);
+        host.languageSurfaceProperty().addListener(focusChanged);
         area.editableProperty().addListener(focusChanged);
         session.textProperty().addListener(textChanged);
         session.pathProperty().addListener(pathChanged);
@@ -221,11 +224,16 @@ final class EditorLanguageFeatures implements AutoCloseable {
         }));
     }
 
+    private boolean sourceHasFocus() {
+        return area.isFocused();
+    }
+
     private boolean eligible() {
-        if (closed || !area.isEditable() || !area.isFocused() || session.pathProperty().get() == null) {
+        Node surface = host.focusedLanguageSurface();
+        if (closed || !area.isEditable() || surface == null || session.pathProperty().get() == null) {
             return false;
         }
-        for (Node node = area; node != null; node = node.getParent()) {
+        for (Node node = surface; node != null; node = node.getParent()) {
             if (!node.isVisible()) {
                 return false;
             }
@@ -235,11 +243,12 @@ final class EditorLanguageFeatures implements AutoCloseable {
 
     private Snapshot snapshot() {
         return new Snapshot(session.pathProperty().get(), session.textProperty().get(),
-                area.getCaretPosition(), revision);
+                area.getCaretPosition(), revision, host.focusedLanguageSurface());
     }
 
     private boolean current(Snapshot snapshot) {
-        return eligible() && snapshot.revision() == revision && snapshot.path().equals(session.pathProperty().get())
+        return eligible() && snapshot.focus() == host.focusedLanguageSurface() && snapshot.revision() == revision
+                && snapshot.path().equals(session.pathProperty().get())
                 && snapshot.text().equals(session.textProperty().get()) && snapshot.caret() == area.getCaretPosition();
     }
 
@@ -267,7 +276,7 @@ final class EditorLanguageFeatures implements AutoCloseable {
 
     CompletableFuture<List<CompletionEdit>> complete(String text, int caret, boolean manual,
             LanguageCompletions.Result local) {
-        if (!eligible() || !text.equals(session.textProperty().get())) {
+        if (!eligible() || !area.isFocused() || !text.equals(session.textProperty().get())) {
             return CompletableFuture.completedFuture(List.of());
         }
         var identifier = new TextDocumentIdentifier(session.pathProperty().get().toUri().toString());
@@ -388,6 +397,7 @@ final class EditorLanguageFeatures implements AutoCloseable {
                 area.selectRange(coordinates.offset(location.getRange().getStart()),
                         coordinates.offset(location.getRange().getEnd()));
                 area.requestFollowCaret();
+                host.followCanvasLanguageResult();
             }
         } else {
             navigate.accept(location);
@@ -503,6 +513,9 @@ final class EditorLanguageFeatures implements AutoCloseable {
     }
 
     private void keyPressed(KeyEvent event) {
+        if (host.focusedLanguageSurface() == null) {
+            return;
+        }
         if (event.getCode() == KeyCode.ESCAPE && info.isVisible()) {
             dismiss();
             event.consume();
@@ -564,7 +577,7 @@ final class EditorLanguageFeatures implements AutoCloseable {
         session.textProperty().removeListener(textChanged);
         session.pathProperty().removeListener(pathChanged);
         area.caretPositionProperty().removeListener(moved);
-        area.focusedProperty().removeListener(focusChanged);
+        host.languageSurfaceProperty().removeListener(focusChanged);
         area.editableProperty().removeListener(focusChanged);
         area.removeEventHandler(MouseOverTextEvent.MOUSE_OVER_TEXT_BEGIN, mouseHover);
         area.removeEventHandler(MouseOverTextEvent.MOUSE_OVER_TEXT_END, mouseExit);

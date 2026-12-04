@@ -155,6 +155,45 @@ class EditorLanguageFeaturesTest {
     }
 
     @Test
+    void canvasFocusRoutesLanguageShortcutsThroughTheSharedDocument() throws Exception {
+        start("features", TEXT);
+        FxTestSupport.onFxThread(() -> {
+            document.view.installContextMenu(() -> { });
+            document.view.area().getContextMenu().getItems().stream()
+                    .filter(item -> "toggle-canvas-preview".equals(item.getId())).findFirst().orElseThrow().fire();
+            document.view.applyCss();
+            document.view.layout();
+            var surface = document.view.lookup("#canvas-preview-surface");
+            surface.requestFocus();
+            surface.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.SPACE,
+                    true, true, false, false));
+            return null;
+        });
+        FxTestSupport.await(() -> document.view.lookup("#language-info").isVisible());
+        FxTestSupport.onFxThread(() -> {
+            assertEquals("<b>type information</b>", information().getText());
+            document.view.applyCss();
+            document.view.layout();
+            var surface = document.view.lookup("#canvas-preview-surface");
+            surface.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.F12,
+                    false, false, false, false));
+            return null;
+        });
+        FxTestSupport.await(() -> document.view.area().getSelectedText().equals("alpha"));
+        FxTestSupport.onFxThread(() -> {
+            document.view.applyCss();
+            document.view.layout();
+            var surface = document.view.lookup("#canvas-preview-surface");
+            assertTrue(surface.isFocused());
+            boolean mac = System.getProperty("os.name").startsWith("Mac");
+            surface.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.M, true, !mac, false, mac));
+            assertTrue(information().getText().contains("Example problem"));
+            assertFalse(document.session.dirtyProperty().get());
+            return null;
+        });
+    }
+
+    @Test
     void keyboardAndMouseHoverRenderPlainTextInsideEditor() throws Exception {
         start("features", TEXT);
         press(KeyCode.SPACE, true, true);
