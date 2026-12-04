@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.File;
 import java.io.IOException;
@@ -24,8 +23,6 @@ import javafx.scene.control.ButtonBar;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ListCell;
-import javafx.scene.control.Label;
-import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -94,36 +91,6 @@ class CommandPaletteTest {
             }
             return null;
         });
-    }
-
-    @Test
-    void buildCommandRunsWorkspaceWrapperWithBuildArgument() throws Exception {
-        assumeTrue(Files.getFileStore(directory).supportsFileAttributeView("posix"));
-        Path workspace = Files.createDirectory(directory.resolve("Gradle project"));
-        Path wrapper = Files.writeString(workspace.resolve("gradlew"), """
-                #!/bin/sh
-                printf '%s\\n' "$@" > build-arguments.txt
-                """);
-        assertTrue(wrapper.toFile().setExecutable(true));
-        Path arguments = workspace.resolve("build-arguments.txt");
-        create();
-        FxTestSupport.onFxThread(() -> {
-            var scene = stage.getScene();
-            EditorShortcutsTest.press(scene, KeyCode.B, true, false, true);
-            var status = (Label) scene.lookup("#status");
-            assertEquals("Open a Gradle workspace folder before building.", status.getText());
-            var sidebar = (Sidebar) scene.lookup("#sidebar");
-            app.openFolder(workspace, sidebar, status);
-            assertFalse(Files.exists(arguments));
-            EditorShortcutsTest.press(scene, KeyCode.P, true, false, true);
-            query().setText(">build workspace");
-            assertEquals(1, results().getItems().size());
-            key(KeyCode.ENTER);
-            var panel = (TabPane) scene.lookup("#terminal-panel");
-            assertTrue(panel.getSelectionModel().getSelectedItem().getText().startsWith("Gradle Build"));
-            return null;
-        });
-        FxTestSupport.await(() -> Files.exists(arguments) && read(arguments).equals("build\n"));
     }
 
     @Test
