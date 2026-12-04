@@ -14,6 +14,8 @@ cd "$project"
 stage="$(mktemp -d)"
 trap 'rm -rf -- "$stage"' EXIT
 cp -a app/build/install/app "$stage/sylph"
+mkdir -p "$stage/sylph/javafx"
+mv -- "$stage/sylph/lib"/javafx-*.jar "$stage/sylph/javafx/"
 herdr_dir="$stage/sylph/lib/herdr"
 "$project/scripts/setup-herdr.sh" --bundle-dir "$herdr_dir/bin"
 herdr_version="$("$herdr_dir/bin/herdr" --version)"
@@ -22,7 +24,7 @@ curl --fail --location --silent --show-error --retry 2 --connect-timeout 15 --ma
     "https://raw.githubusercontent.com/herdrdev/herdr/v$herdr_version/LICENSE" -o "$herdr_dir/LICENSE"
 cp -- scripts/setup-herdr-agents.sh scripts/setup-kiro-capture.sh "$herdr_dir/"
 cp -- scripts/install-desktop.sh app/src/main/resources/icons/sylph.path "$stage/sylph/"
-"$JAVA_HOME/bin/jlink" --add-modules java.se,jdk.unsupported,jdk.crypto.ec,jdk.httpserver,jdk.zipfs,jdk.charsets,jdk.localedata \
+"$JAVA_HOME/bin/jlink" --add-modules java.se,jdk.unsupported,jdk.crypto.ec,jdk.httpserver,jdk.jsobject,jdk.xml.dom,jdk.zipfs,jdk.charsets,jdk.localedata \
     --strip-debug --no-header-files --no-man-pages --compress=2 --output "$stage/sylph/runtime"
 
 cat > "$stage/sylph/bin/sylph" <<'LAUNCHER'
@@ -32,9 +34,12 @@ launcher="$(readlink -f -- "${BASH_SOURCE[0]}")"
 bundle="$(cd -- "$(dirname -- "$launcher")/.." && pwd)"
 export JAVA_HOME="$bundle/runtime"
 export PATH="$bundle/lib/herdr/bin:$PATH"
-exec "$bundle/bin/app" "$@"
+exec "$JAVA_HOME/bin/java" \
+    --module-path "$bundle/javafx" --add-modules javafx.controls,javafx.web \
+    -cp "$bundle/lib/*" dev.somgester.sylph.App "$@"
 LAUNCHER
 chmod 755 "$stage/sylph/bin/sylph"
+ln -sfn sylph "$stage/sylph/bin/app"
 
 output="$project/app/build/releases"
 mkdir -p -- "$output"
