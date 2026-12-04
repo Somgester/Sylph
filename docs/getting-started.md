@@ -125,3 +125,40 @@ The installed distribution is under `app/build/install/app/`, with launcher scri
 Configuration caching is enabled globally. `run.sh` disables it for the JavaFX run task because that task captures source sets that cannot be serialized by the cache.
 
 The `.sh` helpers require Bash. Windows has `gradlew.bat` for direct Gradle tasks after configuring a JDK; the helpers are not native PowerShell scripts.
+
+## Install from a GitHub release
+
+The public installer targets Linux x86-64. After a release publishes
+`install.sh`, `sylph-linux-x86_64.tar.gz`, and
+`sylph-linux-x86_64.tar.gz.sha256`, run:
+
+```bash
+curl -fsSL https://github.com/Somgester/Sylph/releases/latest/download/install.sh -o sylph-install.sh
+bash sylph-install.sh
+~/.local/bin/sylph
+```
+
+The bundle includes Java and a pinned Herdr CLI. **Herdr CLI** is available in
+Sylph's terminal chooser immediately after install. The installer configures
+session capture for Kiro, Codex, and Claude Code when their CLIs are on
+`PATH` and their setup requirements are met. Install the agent CLIs separately.
+Python 3 is required for the hooks, and Codex may ask you to approve the hooks
+in `/hooks`. To skip modifying agent settings, pass `--skip-agent-hooks` to
+the installer. Rerun it after installing an agent to set up its hooks.
+See [Agent session restore](terminal.md#agent-session-restore).
+
+Sylph installs under `$XDG_DATA_HOME/sylph` or
+`~/.local/share/sylph` and adds a launcher in `~/.local/bin`. Rerun the
+installer to switch to a newer bundle. Existing bundle directories remain
+available on disk. Launching Sylph requires a graphical desktop.
+
+To build the release files and exercise the installer locally on Linux x86-64:
+
+```bash
+./scripts/package-linux.sh
+./install.sh --archive app/build/releases/sylph-linux-x86_64.tar.gz
+```
+
+Upload the three files from `app/build/releases/` to the same GitHub release.
+Use the generated archive and its matching checksum. The installer downloads
+the latest published release.

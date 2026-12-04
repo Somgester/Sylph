@@ -4,16 +4,27 @@ set -euo pipefail
 # Keep setup reproducible; update the version and upstream checksums together.
 SYLPH_HERDR_VERSION=0.9.5
 SYLPH_HERDR_BIN="$HOME/.local/share/sylph/tools/bin"
-if command -v herdr >/dev/null 2>&1 && herdr --version >/dev/null 2>&1; then
-    echo "Herdr CLI is already installed. Skipping installation."
-    exit 0
+bundle_dir=""
+if [[ $# == 2 && "$1" == --bundle-dir ]]; then
+    bundle_dir="$2"
+    SYLPH_HERDR_BIN="$bundle_dir"
+elif [[ $# != 0 ]]; then
+    echo "Usage: $0 [--bundle-dir DIRECTORY]" >&2
+    exit 2
 fi
-for candidate in "$SYLPH_HERDR_BIN/herdr" "$HOME/.local/bin/herdr"; do
-    if [[ -x "$candidate" ]] && "$candidate" --version >/dev/null 2>&1; then
-        echo "Herdr CLI is already installed at $candidate. Skipping installation."
+
+if [[ -z "$bundle_dir" ]]; then
+    if command -v herdr >/dev/null 2>&1 && herdr --version >/dev/null 2>&1; then
+        echo "Herdr CLI is already installed. Skipping installation."
         exit 0
     fi
-done
+    for candidate in "$SYLPH_HERDR_BIN/herdr" "$HOME/.local/bin/herdr"; do
+        if [[ -x "$candidate" ]] && "$candidate" --version >/dev/null 2>&1; then
+            echo "Herdr CLI is already installed at $candidate. Skipping installation."
+            exit 0
+        fi
+    done
+fi
 
 case "$(uname -s)/$(uname -m)" in
     Linux/x86_64|Linux/amd64)
@@ -33,7 +44,6 @@ case "$(uname -s)/$(uname -m)" in
         echo "Install Herdr CLI from https://herdr.dev/tui/docs/install/ and rerun init.sh." >&2
         exit 1 ;;
 esac
-command -v curl >/dev/null 2>&1 || { echo "Herdr setup requires curl." >&2; exit 1; }
 if command -v sha256sum >/dev/null 2>&1; then
     checksum=(sha256sum)
 elif command -v shasum >/dev/null 2>&1; then
@@ -47,8 +57,21 @@ mkdir -p "$SYLPH_HERDR_BIN"
 temporary="$(mktemp -d "$SYLPH_HERDR_BIN/.herdr-setup.XXXXXX")"
 trap 'rm -rf -- "$temporary"' EXIT
 url="https://github.com/herdrdev/herdr/releases/download/v$SYLPH_HERDR_VERSION/herdr-$target"
-echo "Downloading Herdr CLI $SYLPH_HERDR_VERSION for $target..."
-curl --fail --location --silent --show-error --retry 2 --connect-timeout 15 --max-time 180     "$url" -o "$temporary/herdr"
+if [[ -n "$bundle_dir" ]]; then
+    candidate="$(type -P herdr || true)"
+    if [[ -n "$candidate" && -f "$candidate" ]]; then
+        actual="$("${checksum[@]}" < "$candidate")"
+        if [[ "${actual%% *}" == "$expected" ]]; then
+            cat -- "$candidate" > "$temporary/herdr"
+        fi
+    fi
+fi
+if [[ ! -f "$temporary/herdr" ]]; then
+    command -v curl >/dev/null 2>&1 || { echo "Herdr setup requires curl." >&2; exit 1; }
+    echo "Downloading Herdr CLI $SYLPH_HERDR_VERSION for $target..."
+    curl --fail --location --silent --show-error --retry 2 --connect-timeout 15 --max-time 180 \
+        "$url" -o "$temporary/herdr"
+fi
 actual="$("${checksum[@]}" < "$temporary/herdr")"
 if [[ "${actual%% *}" != "$expected" ]]; then
     echo "Herdr CLI checksum mismatch. Installation stopped." >&2
