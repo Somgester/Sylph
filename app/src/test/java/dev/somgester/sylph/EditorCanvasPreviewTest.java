@@ -204,6 +204,15 @@ class EditorCanvasPreviewTest {
                     java.util.List.of(preedit), "", 1));
             assertEquals("abcd\nx\nwxyz", source.getText());
             Event.fireEvent(surface, new InputMethodEvent(InputMethodEvent.INPUT_METHOD_TEXT_CHANGED,
+                    java.util.List.of(), "", 0));
+            assertEquals("abcd\nx\nwxyz", source.getText());
+            assertEquals("y", source.getSelectedText());
+            assertFalse(document.session.dirtyProperty().get());
+            assertFalse(source.isUndoAvailable());
+
+            Event.fireEvent(surface, new InputMethodEvent(InputMethodEvent.INPUT_METHOD_TEXT_CHANGED,
+                    java.util.List.of(preedit), "", 1));
+            Event.fireEvent(surface, new InputMethodEvent(InputMethodEvent.INPUT_METHOD_TEXT_CHANGED,
                     java.util.List.of(), "漢", 0));
             assertEquals("abcd\nx\nwx漢z", document.session.textProperty().get());
             source.undo();
