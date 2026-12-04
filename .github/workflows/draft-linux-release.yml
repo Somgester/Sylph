@@ -1,0 +1,42 @@
+name: Draft Linux release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: linux-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Check Sylph
+        run: ./gradlew :app:check
+      - name: Package Linux x86-64
+        run: ./scripts/package-linux.sh
+      - name: Verify release archive
+        working-directory: app/build/releases
+        run: sha256sum --check sylph-linux-x86_64.tar.gz.sha256
+      - name: Create draft and attach assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$RELEASE_TAG" \
+            app/build/releases/install.sh \
+            app/build/releases/sylph-linux-x86_64.tar.gz \
+            app/build/releases/sylph-linux-x86_64.tar.gz.sha256 \
+            --verify-tag --draft --generate-notes --title "Sylph $RELEASE_TAG"
