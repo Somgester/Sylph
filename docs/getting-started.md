@@ -133,7 +133,9 @@ The public installer targets Linux x86-64. After a release publishes
 `sylph-linux-x86_64.tar.gz.sha256`, run:
 
 ```bash
-curl -fsSL https://github.com/Somgester/Sylph/releases/latest/download/install.sh -o sylph-install.sh
+echo "Downloading the Sylph installer from GitHub..."
+curl --fail --location --progress-bar --connect-timeout 15 --max-time 60 \
+  https://github.com/Somgester/Sylph/releases/latest/download/install.sh -o sylph-install.sh &&
 bash sylph-install.sh
 ~/.local/bin/sylph
 ```
