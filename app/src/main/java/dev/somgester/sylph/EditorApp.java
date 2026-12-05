@@ -500,6 +500,10 @@ public class EditorApp extends Application {
             case ACCOUNT -> showAccount();
             case WORK_MODE -> showToolPage(new WorkModePage(this::showEditor,
                     System.getenv("SYLPH_WORK_MODE_URL"), workModeCredentials));
+            case PLAN_MODE -> {
+                Path workspace = sidebar.getRootDirectory();
+                showToolPage(new PlanModePage(this::showEditor, workspace));
+            }
             case PREVIEW -> toggleMarkdownPreview();
             case AUTOSAVE -> settings.autoSaveProperty().set(!settings.autoSaveProperty().get());
             default -> throw new IllegalArgumentException("Unknown command: " + command);

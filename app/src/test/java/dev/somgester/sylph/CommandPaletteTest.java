@@ -26,6 +26,7 @@ import javafx.scene.control.DialogPane;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TextArea;
 import javafx.scene.control.Label;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.input.KeyCode;
@@ -94,6 +95,34 @@ class CommandPaletteTest {
                 app.closeResources();
                 stage.hide();
             }
+            return null;
+        });
+    }
+
+    @Test
+    void planModeDraftsAnEditablePlanAndPreservesTheOpenDocument() throws Exception {
+        create();
+        FxTestSupport.onFxThread(() -> {
+            var scene = stage.getScene();
+            editor().replaceText("unsaved edit");
+            var sidebar = (Sidebar) scene.lookup("#sidebar");
+            app.openFolder(directory, sidebar, (Label) scene.lookup("#status"));
+            EditorShortcutsTest.press(scene, KeyCode.P, true, false, true);
+            query().setText(">plan mode");
+            assertEquals(1, results().getItems().size());
+            key(KeyCode.ENTER);
+            var draft = (Button) scene.lookup("#plan-mode-draft");
+            assertTrue(draft.isDisabled());
+            ((TextField) scene.lookup("#plan-mode-goal")).setText("Improve keyboard navigation");
+            ((TextField) scene.lookup("#plan-mode-done")).setText("Tab reaches every control");
+            draft.fire();
+            var plan = (TextArea) scene.lookup("#plan-mode-output");
+            assertTrue(plan.getText().startsWith("# Improve keyboard navigation"));
+            assertTrue(plan.getText().contains("Workspace: " + directory.getFileName()));
+            assertTrue(plan.getText().contains("## Success criteria\nTab reaches every control"));
+            assertTrue(plan.isEditable());
+            EditorShortcutsTest.press(scene, KeyCode.ESCAPE, false, false, false);
+            assertEquals("unsaved edit", editor().getText());
             return null;
         });
     }

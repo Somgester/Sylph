@@ -469,13 +469,13 @@
     -fx-text-fill: -shell-text;
     -fx-opacity: 0.78;
 }
-#work-mode-page .work-mode-title {
+#work-mode-page .work-mode-title, #plan-mode-page .work-mode-title {
     -fx-text-fill: -shell-text;
     -fx-font-size: 22px;
     -fx-font-weight: bold;
 }
 
-#work-mode-page .work-mode-hint {
+#work-mode-page .work-mode-hint, #plan-mode-page .work-mode-hint {
     -fx-text-fill: -shell-muted;
 }
 
@@ -509,7 +509,7 @@
     -fx-text-fill: -shell-text;
 }
 
-#work-mode-page .button, #work-mode-page .toggle-button {
+#work-mode-page .button, #work-mode-page .toggle-button, #plan-mode-page .button {
     -fx-background-color: -shell-surface;
     -fx-background-radius: 7px;
     -fx-border-color: -shell-border;
@@ -517,11 +517,11 @@
     -fx-text-fill: -shell-text;
 }
 
-#work-mode-page .work-mode-play {
+#work-mode-page .work-mode-play, #plan-mode-page .work-mode-play {
     -fx-background-color: -shell-brand-surface;
 }
 
-#work-mode-prompt, #work-mode-question {
+#work-mode-prompt, #work-mode-question, #plan-mode-page .text-input {
     -fx-background-color: -shell-surface;
     -fx-background-radius: 7px;
     -fx-border-color: -shell-border;
@@ -530,7 +530,7 @@
     -fx-prompt-text-fill: -shell-muted;
 }
 
-#work-mode-prompt:focused, #work-mode-question:focused {
+#work-mode-prompt:focused, #work-mode-question:focused, #plan-mode-page .text-input:focused {
     -fx-border-color: -shell-accent;
 }
 
@@ -542,7 +542,7 @@
 }
 
 #work-mode-page .button:hover, #work-mode-page .toggle-button:hover,
-#work-mode-page .toggle-button:selected {
+#work-mode-page .toggle-button:selected, #plan-mode-page .button:hover {
     -fx-background-color: -shell-hover;
 }
 
@@ -551,8 +551,16 @@
     -fx-border-color: -shell-accent;
 }
 
-#work-mode-page .button:focused, #work-mode-page .toggle-button:focused {
+#work-mode-page .button:focused, #work-mode-page .toggle-button:focused, #plan-mode-page .button:focused {
     -fx-border-color: -shell-accent;
+}
+
+#plan-mode-page .label {
+    -fx-text-fill: -shell-text;
+}
+
+#plan-mode-output {
+    -fx-control-inner-background: -shell-surface;
 }
 
 #work-mode-annotation {

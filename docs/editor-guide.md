@@ -131,6 +131,14 @@ that request. Provider accounts and API terms apply. The Gemini Developer API
 has [age and use restrictions](https://aistudio.google.com/docs/terms#age-requirements).
 The demo uses `/work` and requires no key.
 
+## Plan Mode Preview
+
+Open **Plan Mode Preview** from the command palette or press Mod+Alt+P.
+Enter a feature goal and optional success criteria, then select **Draft plan**.
+The offline template gives you space to check feasibility, plan the work, and
+record how you will verify it. Edit the draft in place and select **Copy plan**
+to keep it before returning to the editor.
+
 ## Shortcuts
 
 Use Ctrl on Linux/Windows and Cmd on macOS wherever `Mod` appears.
@@ -148,6 +156,7 @@ Use Ctrl on Linux/Windows and Cmd on macOS wherever `Mod` appears.
 | Save As | Mod+Shift+S |
 | Toggle sidebar | Mod+B |
 | Work Mode Preview | Mod+Alt+W |
+| Plan Mode Preview | Mod+Alt+P |
 | Settings | Mod+, |
 | Toggle Markdown preview | Mod+Shift+V |
 | Toggle terminal panel | Mod+Shift+Backtick |

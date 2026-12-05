@@ -23,6 +23,7 @@ final class EditorShortcuts {
         SETTINGS("Settings", KeyCode.COMMA),
         ACCOUNT("Account", KeyCode.A, KeyCombination.ALT_DOWN),
         WORK_MODE("Work Mode Preview", KeyCode.W, KeyCombination.ALT_DOWN),
+        PLAN_MODE("Plan Mode Preview", KeyCode.P, KeyCombination.ALT_DOWN),
         PREVIEW("Preview", KeyCode.V, KeyCombination.SHIFT_DOWN),
         TERMINAL_PANEL("Toggle Terminal Panel", KeyCode.BACK_QUOTE, KeyCombination.SHIFT_DOWN),
         TERMINAL_EDITOR("New Terminal in Editor", KeyCode.BACK_QUOTE),

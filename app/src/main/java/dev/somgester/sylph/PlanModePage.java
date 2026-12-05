@@ -1,0 +1,103 @@
+package dev.somgester.sylph;
+
+import java.nio.file.Path;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextArea;
+import javafx.scene.control.TextField;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
+
+final class PlanModePage extends BorderPane {
+
+    PlanModePage(Runnable onBack, Path workspace) {
+        setId("plan-mode-page");
+        setPadding(new Insets(16));
+        Label title = new Label("Plan Mode Preview");
+        title.getStyleClass().add("work-mode-title");
+        title.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(title, Priority.ALWAYS);
+        Button back = new Button("Back to editor");
+        back.setOnAction(event -> onBack.run());
+        HBox header = new HBox(12, title, back);
+        header.setAlignment(Pos.CENTER_LEFT);
+
+        Label hint = new Label("Build a local planning template from your goal and success criteria.");
+        hint.getStyleClass().add("work-mode-hint");
+        hint.setWrapText(true);
+
+        TextField goal = new TextField();
+        goal.setId("plan-mode-goal");
+        goal.setPromptText("Add keyboard shortcuts to the settings page");
+        Label goalLabel = fieldLabel("Feature goal", goal);
+        TextField done = new TextField();
+        done.setId("plan-mode-done");
+        done.setPromptText("A user can find and use each shortcut");
+        Label doneLabel = fieldLabel("Success criteria (optional)", done);
+        Button draft = new Button("Draft plan");
+        draft.setId("plan-mode-draft");
+        draft.getStyleClass().add("work-mode-play");
+        draft.disableProperty().bind(goal.textProperty().map(String::isBlank));
+        goal.setOnAction(event -> draft.fire());
+        done.setOnAction(event -> draft.fire());
+        setTop(new VBox(8, header, hint, goalLabel, goal, doneLabel, done, draft));
+
+        TextArea plan = new TextArea();
+        plan.setId("plan-mode-output");
+        plan.setAccessibleText("Editable plan");
+        plan.setPromptText("Your draft plan will appear here.");
+        plan.setWrapText(true);
+        BorderPane.setMargin(plan, new Insets(12, 0, 12, 0));
+        setCenter(plan);
+
+        draft.setOnAction(event -> {
+            plan.setText(draft(workspace, goal.getText().strip(), done.getText().strip()));
+            plan.positionCaret(0);
+        });
+        Button copy = new Button("Copy plan");
+        copy.disableProperty().bind(plan.textProperty().map(String::isBlank));
+        copy.setOnAction(event -> {
+            var content = new ClipboardContent();
+            content.putString(plan.getText());
+            boolean copied = Clipboard.getSystemClipboard().setContent(content);
+            hint.setText(copied ? "Plan copied." : "Could not copy the plan.");
+        });
+        setBottom(copy);
+    }
+
+    private static Label fieldLabel(String text, TextField field) {
+        Label label = new Label(text);
+        label.setLabelFor(field);
+        return label;
+    }
+
+    private static String draft(Path workspace, String goal, String done) {
+        Path name = workspace == null ? null : workspace.getFileName();
+        String scope = workspace == null ? "" : "Workspace: " + (name == null ? workspace : name) + "\n\n";
+        String acceptance = done.isEmpty() ? "Describe what the user should be able to do." : done;
+        return """
+                # %s
+
+                %s## Success criteria
+                %s
+
+                ## Feasibility
+                - Find the existing code and tests related to this goal.
+                - List any dependencies or open questions before changing code.
+
+                ## Implementation
+                - Choose the smallest change that meets the success criteria.
+                - Build and review that change before expanding scope.
+
+                ## Verification
+                - Test the success criteria through the normal user workflow.
+                - Check one failure or edge case and note the result.
+                """.formatted(goal, scope, acceptance);
+    }
+}
