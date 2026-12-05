@@ -7,6 +7,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
+import javafx.scene.control.Control;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
@@ -117,16 +118,18 @@ final class AccountPage extends ScrollPane implements AutoCloseable {
         var provider = new ComboBox<WorkModeCredentials.Provider>();
         provider.setId("account-provider");
         provider.setAccessibleText("Work Mode provider");
+        provider.setMaxWidth(Double.MAX_VALUE);
         provider.getItems().setAll(WorkModeCredentials.Provider.values());
         provider.setValue(WorkModeCredentials.Provider.OPENAI);
         PasswordField key = new PasswordField();
         key.setId("account-provider-key");
-        key.setPromptText("API key");
+        key.setPromptText("Paste your key");
         key.setAccessibleText("API key");
         TextField model = new TextField();
         model.setId("account-provider-model");
-        model.setPromptText("Model ID");
+        model.setPromptText("Exact ID from your provider");
         model.setAccessibleText("Model ID");
+        Label modelHelp = label("Use the exact ID from your provider’s model list.", "settings-description");
         Label feedback = label("", "settings-description");
         Runnable refresh = () -> {
             var entry = credentials.current(provider.getValue());
@@ -154,11 +157,21 @@ final class AccountPage extends ScrollPane implements AutoCloseable {
             key.clear();
             feedback.setText("Key cleared.");
         });
-        Label note = label("Used for new requests through your local Work Mode server. "
-                + "Enter your key again after restarting Sylph.", "settings-description");
-        VBox card = new VBox(8, title, note, provider, key, model, new FlowPane(8, 8, save, clear), feedback);
-        card.getStyleClass().add("account-card");
+        Label note = label("Your keys are kept for this Sylph session.", "settings-description");
+        VBox modelField = providerField("Model ID", model);
+        modelField.getChildren().add(modelHelp);
+        feedback.visibleProperty().bind(feedback.textProperty().isNotEmpty());
+        feedback.managedProperty().bind(feedback.visibleProperty());
+        VBox card = new VBox(12, new VBox(4, title, note), providerField("Provider", provider),
+                providerField("API key", key), modelField, new FlowPane(8, 8, save, clear), feedback);
+        card.getStyleClass().addAll("account-card", "account-provider-form");
         return card;
+    }
+
+    private static VBox providerField(String name, Control input) {
+        Label title = label(name, "account-provider-label");
+        title.setLabelFor(input);
+        return new VBox(5, title, input);
     }
 
     @Override

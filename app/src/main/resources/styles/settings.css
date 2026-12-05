@@ -295,3 +295,43 @@
 #account-page .hyperlink {
     -fx-text-fill: -settings-accent;
 }
+
+#account-page .account-provider-label {
+    -fx-font-weight: bold;
+}
+
+.account-provider-form .text-field, .account-provider-form .combo-box {
+    -fx-background-color: -settings-background;
+    -fx-background-radius: 9px;
+    -fx-border-color: -settings-border;
+    -fx-border-radius: 9px;
+    -fx-min-height: 36px;
+}
+
+.account-provider-form .text-field {
+    -fx-text-fill: -settings-text;
+    -fx-prompt-text-fill: -settings-muted;
+    -fx-highlight-fill: -settings-hover;
+    -fx-highlight-text-fill: -settings-text;
+    -fx-padding: 7px 10px;
+}
+
+.account-provider-form .combo-box > .list-cell {
+    -fx-background-color: transparent;
+    -fx-text-fill: -settings-text;
+    -fx-padding: 7px 10px;
+}
+
+.account-provider-form .combo-box .arrow {
+    -fx-background-color: -settings-muted;
+}
+
+.account-provider-form .text-field:focused, .account-provider-form .combo-box:focused,
+.account-provider-form .combo-box:showing {
+    -fx-border-color: -settings-accent;
+}
+
+#account-page #account-provider-save {
+    -fx-background-color: -shell-brand-surface;
+    -fx-font-weight: bold;
+}
