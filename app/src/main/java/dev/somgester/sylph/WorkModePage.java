@@ -1,14 +1,20 @@
 package dev.somgester.sylph;
 
+import java.io.IOException;
+import java.net.URI;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Optional;
-import javafx.css.PseudoClass;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
+import javafx.application.Platform;
+import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
@@ -24,7 +30,11 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
 
     private final VBox lines = new VBox(4);
 
-    private final Label hint = new Label("Play the example, then select a line to see how it works.");
+    private static final String PROMPT_HINT = "Offline preview. Try “Add 12 and 3”, then select a line to explain it.";
+
+    private final String endpoint;
+
+    private final Label hint = new Label(PROMPT_HINT);
 
     private VBox openLine;
 
@@ -34,7 +44,18 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
 
     private WorkModeReveal reveal;
 
+    private Iterator<WorkModeExamples.Step> incoming;
+
+    private Thread request;
+
+    private boolean receiving;
+
     WorkModePage(Runnable onBack) {
+        this(onBack, System.getenv("SYLPH_WORK_MODE_URL"));
+    }
+
+    WorkModePage(Runnable onBack, String endpoint) {
+        this.endpoint = endpoint;
         setId("work-mode-page");
         setPadding(new Insets(16));
         Label title = new Label("Work Mode Preview");
@@ -47,6 +68,7 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
         HBox heading = new HBox(12, title, back);
         heading.setAlignment(Pos.CENTER_LEFT);
         hint.getStyleClass().add("work-mode-hint");
+        hint.setText(promptHint());
         hint.setWrapText(true);
         setTop(new VBox(5, heading, hint));
         lines.setId("work-mode-code");
@@ -59,48 +81,141 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
         Button play = new Button("Play example");
         play.setId("work-mode-play");
         play.getStyleClass().add("work-mode-play");
-        play.setOnAction(event -> playExample());
+        play.setOnAction(event -> startResponse(WorkModeExamples.MULTIPLICATION));
         pause.setId("work-mode-pause");
         pause.setDisable(true);
         pause.setOnAction(event -> setPaused(pause.isSelected()));
-        HBox controls = new HBox(8, play, pause);
+        TextField prompt = new TextField();
+        prompt.setId("work-mode-prompt");
+        prompt.setAccessibleText("Work Mode prompt");
+        prompt.setPromptText(hasEndpoint() ? "Describe the code you want" : "Add 12 and 3");
+        Button submit = new Button("Run prompt");
+        submit.setId("work-mode-submit");
+        submit.getStyleClass().add("work-mode-play");
+        submit.setOnAction(event -> submitPrompt(prompt.getText()));
+        prompt.setOnAction(event -> submit.fire());
+        HBox.setHgrow(prompt, Priority.ALWAYS);
+        HBox controls = new HBox(8, prompt, submit, play, pause);
         controls.setAlignment(Pos.CENTER_LEFT);
         setBottom(controls);
         timer.setCycleCount(Timeline.INDEFINITE);
     }
 
-    private void playExample() {
+    private void submitPrompt(String prompt) {
+        if (prompt.isBlank() || prompt.length() > 4000) {
+            hint.setText("Enter a prompt of 1 to 4,000 characters.");
+            return;
+        }
+        if (hasEndpoint()) {
+            startStream(prompt.strip());
+            return;
+        }
+        var steps = WorkModeExamples.respond(prompt);
+        if (steps.isEmpty()) {
+            hint.setText("Try “Add 12 and 3”. This offline preview accepts two whole numbers of up to nine digits.");
+        } else {
+            startResponse(steps);
+        }
+    }
+
+    private void startResponse(List<WorkModeExamples.Step> steps) {
+        resetResponse();
+        hint.setText(promptHint());
+        incoming = steps.iterator();
+        timer.playFromStart();
+    }
+
+    private void startStream(String prompt) {
+        WorkModeStream stream;
+        try {
+            stream = new WorkModeStream(URI.create(endpoint.strip()));
+        } catch (IllegalArgumentException invalid) {
+            hint.setText("Set SYLPH_WORK_MODE_URL to an HTTPS or loopback HTTP endpoint.");
+            return;
+        }
+        resetResponse();
+        WorkModeReveal response = reveal;
+        receiving = true;
+        hint.setText("Waiting for the Work Mode server…");
+        request = Thread.startVirtualThread(() -> {
+            try {
+                stream.read(prompt, line -> Platform.runLater(() -> {
+                    if (reveal == response) {
+                        hint.setText("Receiving code. Select a revealed line to explain it.");
+                        response.receive(line.code(), line.explanation());
+                    }
+                }));
+                Platform.runLater(() -> finishStream(response, "Response received."));
+            } catch (IOException failure) {
+                Platform.runLater(() -> finishStream(response, "Could not complete the Work Mode response."));
+            }
+        });
+        timer.playFromStart();
+    }
+
+    private void finishStream(WorkModeReveal response, String message) {
+        if (reveal == response) {
+            receiving = false;
+            request = null;
+            hint.setText(message);
+        }
+    }
+
+    private boolean hasEndpoint() {
+        return endpoint != null && !endpoint.isBlank();
+    }
+
+    private String promptHint() {
+        return hasEndpoint() ? "Run a prompt with your configured Work Mode server." : PROMPT_HINT;
+    }
+
+    private void resetResponse() {
         timer.stop();
+        cancelStream();
         dismissExplanation();
         lines.getChildren().clear();
         reveal = new WorkModeReveal();
-        reveal.receive("int price = 12;", Optional.of("Store the price of one item."));
-        reveal.receive("int quantity = 3;", Optional.of("Store the number of items."));
-        reveal.receive("int total = price * quantity;", Optional.of("Multiply to find the total price."));
-        pause.setSelected(false);
+        incoming = List.<WorkModeExamples.Step>of().iterator();
         pause.setDisable(false);
         setPaused(false);
     }
 
+    private void cancelStream() {
+        receiving = false;
+        if (request != null) {
+            request.interrupt();
+            request = null;
+        }
+    }
+
     private void setPaused(boolean paused) {
+        pause.setSelected(paused);
         pause.setText(paused ? "Resume" : "Pause");
         if (paused) {
             reveal.pause();
-            timer.pause();
         } else {
+            dismissExplanation();
             reveal.resume();
-            timer.play();
         }
     }
 
     private void revealNext() {
-        var next = reveal.revealNext();
-        if (next.isEmpty()) {
-            timer.stop();
-            pause.setDisable(true);
+        if (incoming.hasNext()) {
+            var step = incoming.next();
+            reveal.receive(step.code(), Optional.of(step.explanation()));
+        }
+        if (pause.isSelected()) {
             return;
         }
-        var line = next.orElseThrow();
+        var next = reveal.revealNext();
+        if (next.isEmpty() && !receiving) {
+            timer.stop();
+            pause.setDisable(true);
+        }
+        next.ifPresent(this::appendLine);
+    }
+
+    private void appendLine(WorkModeReveal.Line line) {
         Label number = new Label(Integer.toString(line.number()));
         number.getStyleClass().add("work-mode-line-number");
         Label code = new Label(line.code());
@@ -131,6 +246,9 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
         dismissExplanation();
         if (alreadyOpen) {
             return;
+        }
+        if (!pause.isDisabled()) {
+            setPaused(true);
         }
         openLine = lineRow;
         openLine.getChildren().getFirst().pseudoClassStateChanged(EXPLAINING, true);
@@ -168,5 +286,7 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
     @Override
     public void close() {
         timer.stop();
+        cancelStream();
+        reveal = null;
     }
 }

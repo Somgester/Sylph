@@ -63,12 +63,34 @@ Mod+Shift+Backtick toggles the bottom terminal panel; Mod+Backtick creates a ter
 
 ## Work Mode Preview
 
-Open **Work Mode Preview** from the command palette and select **Play example**.
-The built-in example appears one line at a time. Use **Pause** and **Resume** to
-control playback. Select a line marked with three dots to highlight it and open
-its thought bubble. Select it again or press Esc to close the bubble. Choose
+Open **Work Mode Preview** from the command palette. Enter `Add 12 and 3` and
+select **Run prompt**, or select **Play example** for a multiplication example.
+The offline prompt preview accepts two whole numbers of up to nine digits each.
+The code appears one line at a time. Use **Pause** and **Resume** to
+control playback. Select a line marked with three dots to highlight it, open
+its thought bubble, and pause playback. Select it again or press Esc to close
+the bubble. Select **Resume** to dismiss it and play the next line. Choose
 **Back to editor** to return to your open tab. The example runs offline and
 leaves your document edits intact.
+
+### Work Mode streaming endpoint
+
+Set `SYLPH_WORK_MODE_URL` before launching Sylph to send **Run prompt** to a
+compatible HTTPS or loopback HTTP endpoint. Sylph sends only the entered prompt
+as a JSON POST body, for example `{"prompt":"Add 12 and 3"}`. **Play example**
+still runs locally. With no endpoint configured, arithmetic prompts run locally too.
+
+The endpoint returns HTTP 200 and newline-delimited JSON. Flush each event as it
+becomes available. Line numbers start at 1 and increase by one. The explanation
+field is optional. End the stream with a `done` event.
+
+```jsonl
+{"type":"line","line":1,"code":"int total = 12 + 3;","explanation":"Add the two numbers."}
+{"type":"done"}
+```
+
+The client integration includes a local test server. A deployed model backend
+must implement this contract and manage provider credentials server-side.
 
 ## Shortcuts
 

@@ -1,0 +1,133 @@
+package dev.somgester.sylph;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+class WorkModeStreamTest {
+
+    @BeforeAll
+    static void initialize() throws Exception {
+        FxTestSupport.initialize();
+    }
+
+    @Test
+    void revealsFirstLineBeforeStreamEndsAndBuffersWithThoughtCloudOpen() throws Exception {
+        var posted = new AtomicReference<String>();
+        CountDownLatch sendRest = new CountDownLatch(1);
+        HttpServer server = server();
+        server.createContext("/work", exchange -> {
+            try (exchange) {
+                posted.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                exchange.sendResponseHeaders(200, 0);
+                var body = exchange.getResponseBody();
+                body.write(line(1, "int result = 3;").getBytes(StandardCharsets.UTF_8));
+                body.flush();
+                try {
+                    if (sendRest.await(5, TimeUnit.SECONDS)) {
+                        body.write((line(2, "result++;") + "{\"type\":\"done\"}\n").getBytes(StandardCharsets.UTF_8));
+                    }
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        });
+        server.start();
+        Scene scene = FxTestSupport.onFxThread(() -> new Scene(
+                new WorkModePage(() -> { }, endpoint(server).toString()), 650, 450));
+        try {
+            FxTestSupport.onFxThread(() -> {
+                scene.getRoot().applyCss();
+                scene.getRoot().layout();
+                ((TextField) scene.lookup("#work-mode-prompt")).setText("Add one");
+                ((Button) scene.lookup("#work-mode-submit")).fire();
+                return null;
+            });
+            FxTestSupport.await(() -> scene.lookup("#work-mode-line-1") != null);
+            FxTestSupport.onFxThread(() -> {
+                assertEquals("{\"prompt\":\"Add one\"}", posted.get());
+                ((Button) scene.lookup("#work-mode-line-1")).fire();
+                assertEquals("Resume", ((ToggleButton) scene.lookup("#work-mode-pause")).getText());
+                return null;
+            });
+            sendRest.countDown();
+            FxTestSupport.await(() -> "Response received.".equals(((Label) scene.lookup(".work-mode-hint")).getText()));
+            FxTestSupport.onFxThread(() -> {
+                assertNull(scene.lookup("#work-mode-line-2"));
+                ((ToggleButton) scene.lookup("#work-mode-pause")).fire();
+                return null;
+            });
+            FxTestSupport.await(() -> scene.lookup("#work-mode-pause").isDisabled());
+            FxTestSupport.onFxThread(() -> {
+                assertTrue(scene.lookup("#work-mode-line-2").getAccessibleText().contains("result++;"));
+                assertNull(scene.lookup("#work-mode-line-3"));
+                return null;
+            });
+        } finally {
+            sendRest.countDown();
+            FxTestSupport.onFxThread(() -> {
+                ((WorkModePage) scene.getRoot()).close();
+                return null;
+            });
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void rejectsTruncatedResponsesAndOutOfOrderLines() throws IOException {
+        var response = new AtomicReference<>(line(1, "int x = 0;"));
+        HttpServer server = server();
+        server.createContext("/work", exchange -> {
+            try (exchange) {
+                byte[] bytes = response.get().getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, bytes.length);
+                exchange.getResponseBody().write(bytes);
+            }
+        });
+        server.start();
+        try {
+            var stream = new WorkModeStream(endpoint(server));
+            List<WorkModeReveal.Line> seen = new ArrayList<>();
+            assertThrows(IOException.class, () -> stream.read("prompt", seen::add));
+            assertEquals(1, seen.size());
+            response.set(line(2, "int x = 0;") + "{\"type\":\"done\"}\n");
+            seen.clear();
+            assertThrows(IOException.class, () -> stream.read("prompt", seen::add));
+            assertTrue(seen.isEmpty());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    private static HttpServer server() throws IOException {
+        return HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    }
+
+    private static URI endpoint(HttpServer server) {
+        return URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/work");
+    }
+
+    private static String line(int number, String code) {
+        return "{\"type\":\"line\",\"line\":%d,\"code\":\"%s\",\"explanation\":\"Example\"}\n"
+                .formatted(number, code);
+    }
+}

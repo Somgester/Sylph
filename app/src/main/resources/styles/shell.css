@@ -521,6 +521,19 @@
     -fx-background-color: -shell-brand-surface;
 }
 
+#work-mode-prompt {
+    -fx-background-color: -shell-surface;
+    -fx-background-radius: 7px;
+    -fx-border-color: -shell-border;
+    -fx-border-radius: 7px;
+    -fx-text-fill: -shell-text;
+    -fx-prompt-text-fill: -shell-muted;
+}
+
+#work-mode-prompt:focused {
+    -fx-border-color: -shell-accent;
+}
+
 #work-mode-page .work-mode-line {
     -fx-alignment: center-left;
     -fx-background-color: transparent;

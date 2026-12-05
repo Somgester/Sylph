@@ -99,6 +99,78 @@ class CommandPaletteTest {
     }
 
     @Test
+    void workModePromptRevealsInputSpecificCodeAndExplanation() throws Exception {
+        create();
+        FxTestSupport.onFxThread(() -> {
+            var scene = stage.getScene();
+            EditorShortcutsTest.press(scene, KeyCode.W, false, true, true);
+            var prompt = (TextField) scene.lookup("#work-mode-prompt");
+            var submit = (Button) scene.lookup("#work-mode-submit");
+            prompt.setText("unsupported");
+            submit.fire();
+            assertTrue(((Label) scene.lookup(".work-mode-hint")).getText().contains("whole numbers"));
+            assertTrue(scene.lookup("#work-mode-pause").isDisabled());
+            prompt.setText("Add 007 and -2");
+            submit.fire();
+            assertFalse(scene.lookup("#work-mode-pause").isDisabled());
+            return null;
+        });
+        FxTestSupport.await(() -> stage.getScene().lookup("#work-mode-pause").isDisabled());
+        FxTestSupport.onFxThread(() -> {
+            var scene = stage.getScene();
+            assertTrue(scene.lookup("#work-mode-line-1").getAccessibleText().contains("int first = 7;"));
+            assertTrue(scene.lookup("#work-mode-line-2").getAccessibleText().contains("int second = -2;"));
+            ((Button) scene.lookup("#work-mode-line-3")).fire();
+            assertEquals("Add the two numbers. The result is 5.",
+                    ((Label) scene.lookup("#work-mode-explanation")).getText());
+            return null;
+        });
+    }
+
+    @Test
+    void workModeThoughtCloudPausesPlaybackUntilExplicitResume() throws Exception {
+        create();
+        FxTestSupport.onFxThread(() -> {
+            var scene = stage.getScene();
+            EditorShortcutsTest.press(scene, KeyCode.W, false, true, true);
+            ((Button) scene.lookup("#work-mode-play")).fire();
+            return null;
+        });
+        FxTestSupport.await(() -> {
+            var first = (Button) stage.getScene().lookup("#work-mode-line-1");
+            if (first == null) {
+                return false;
+            }
+            first.fire();
+            return true;
+        });
+        CountDownLatch elapsed = new CountDownLatch(1);
+        FxTestSupport.onFxThread(() -> {
+            var scene = stage.getScene();
+            assertEquals("Resume", ((ToggleButton) scene.lookup("#work-mode-pause")).getText());
+            assertTrue(scene.lookup("#work-mode-annotation").isVisible());
+            EditorShortcutsTest.press(scene, KeyCode.ESCAPE, false, false, false);
+            assertNull(scene.lookup("#work-mode-annotation"));
+            var wait = new PauseTransition(Duration.millis(750));
+            wait.setOnFinished(event -> elapsed.countDown());
+            wait.play();
+            return null;
+        });
+        assertTrue(elapsed.await(5, TimeUnit.SECONDS));
+        FxTestSupport.onFxThread(() -> {
+            var scene = stage.getScene();
+            assertEquals(1, ((VBox) scene.lookup("#work-mode-code")).getChildren().size());
+            ((Button) scene.lookup("#work-mode-line-1")).fire();
+            ((ToggleButton) scene.lookup("#work-mode-pause")).fire();
+            assertNull(scene.lookup("#work-mode-annotation"));
+            return null;
+        });
+        FxTestSupport.await(() -> ((ToggleButton) stage.getScene().lookup("#work-mode-pause")).isDisabled());
+        assertEquals(3, FxTestSupport.onFxThread(
+                () -> ((VBox) stage.getScene().lookup("#work-mode-code")).getChildren().size()));
+    }
+
+    @Test
     void workModePreviewPlaysExampleAndReturnsToUnsavedEditor() throws Exception {
         create();
         FxTestSupport.onFxThread(() -> {
