@@ -67,12 +67,17 @@ class WorkModeStreamTest {
                 assertEquals("{\"prompt\":\"Add one\"}", posted.get());
                 ((Button) scene.lookup("#work-mode-line-1")).fire();
                 assertEquals("Resume", ((ToggleButton) scene.lookup("#work-mode-pause")).getText());
+                var question = (TextField) scene.lookup("#work-mode-question");
+                question.setText("What does this line do?");
+                ((Button) scene.lookup("#work-mode-ask")).fire();
+                assertEquals("Example", ((Label) scene.lookup("#work-mode-answer")).getText());
                 return null;
             });
             sendRest.countDown();
             FxTestSupport.await(() -> "Response received.".equals(((Label) scene.lookup(".work-mode-hint")).getText()));
             FxTestSupport.onFxThread(() -> {
                 assertNull(scene.lookup("#work-mode-line-2"));
+                assertEquals("Example", ((Label) scene.lookup("#work-mode-answer")).getText());
                 ((ToggleButton) scene.lookup("#work-mode-pause")).fire();
                 return null;
             });

@@ -270,7 +270,30 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
         dot.getStyleClass().add("work-mode-bubble-dot");
         VBox annotation = new VBox(3, smallDot, dot, bubble);
         annotation.setId("work-mode-annotation");
+        annotation.getChildren().add(questionForm(line));
         openLine.getChildren().add(annotation);
+    }
+
+    private VBox questionForm(WorkModeReveal.Line line) {
+        TextField question = new TextField();
+        question.setId("work-mode-question");
+        question.setAccessibleText("Question about line " + line.number());
+        question.setPromptText("What does this line do?");
+        Button ask = new Button("Ask");
+        ask.setId("work-mode-ask");
+        ask.disableProperty().bind(question.textProperty().map(String::isBlank));
+        Label answer = new Label();
+        answer.setId("work-mode-answer");
+        answer.getStyleClass().add("work-mode-hint");
+        answer.setWrapText(true);
+        answer.visibleProperty().bind(answer.textProperty().isNotEmpty());
+        answer.managedProperty().bind(answer.visibleProperty());
+        ask.setOnAction(event -> answer.setText(WorkModeExamples.answer(line, question.getText())));
+        question.setOnAction(event -> ask.fire());
+        HBox.setHgrow(question, Priority.ALWAYS);
+        VBox form = new VBox(6, new HBox(8, question, ask), answer);
+        form.setMaxWidth(380);
+        return form;
     }
 
     boolean dismissExplanation() {

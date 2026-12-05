@@ -521,7 +521,7 @@
     -fx-background-color: -shell-brand-surface;
 }
 
-#work-mode-prompt {
+#work-mode-prompt, #work-mode-question {
     -fx-background-color: -shell-surface;
     -fx-background-radius: 7px;
     -fx-border-color: -shell-border;
@@ -530,7 +530,7 @@
     -fx-prompt-text-fill: -shell-muted;
 }
 
-#work-mode-prompt:focused {
+#work-mode-prompt:focused, #work-mode-question:focused {
     -fx-border-color: -shell-accent;
 }
 

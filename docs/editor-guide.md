@@ -69,7 +69,10 @@ The offline prompt preview accepts two whole numbers of up to nine digits each.
 The code appears one line at a time. Use **Pause** and **Resume** to
 control playback. Select a line marked with three dots to highlight it, open
 its thought bubble, and pause playback. Select it again or press Esc to close
-the bubble. Select **Resume** to dismiss it and play the next line. Choose
+the bubble. With a bubble open, enter `What does this line do?` or
+`Show an example` and click **Ask**. The offline preview uses the line's
+explanation or a built-in example when available. Select **Resume** to dismiss
+the bubble and play the next line. Choose
 **Back to editor** to return to your open tab. The example runs offline and
 leaves your document edits intact.
 

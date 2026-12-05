@@ -118,7 +118,7 @@ class WorkspaceActionsTest {
                             .map(node -> (TreeCell<?>) node).findFirst().orElseThrow();
                     assertTrue(cell.isSelected());
                     assertEquals(Color.web(dark ? "#06b6d4" : "#a9583e"), cell.getTextFill());
-                    assertEquals(Color.web(dark ? "#242936" : "#e8e0d2"),
+                    assertEquals(Color.web(dark ? "#13313a" : "#f6dfcf"),
                             cell.getBackground().getFills().getFirst().getFill());
                 }
             }
