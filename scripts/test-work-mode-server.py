@@ -1,0 +1,173 @@
+import http.client
+import io
+import json
+import runpy
+import threading
+import unittest
+from email.message import Message
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from unittest.mock import patch
+
+from work_mode_claude import claude_provider, claude_text
+from work_mode_gemini import gemini_provider, gemini_text
+from work_mode_openai import openai_provider, openai_text
+from work_mode_provider_stream import decode_lines, read_events
+
+
+BACKEND = runpy.run_path(Path(__file__).with_name("work-mode-server.py"))
+
+
+class WorkModeServerTest(unittest.TestCase):
+    def setUp(self):
+        self.release = threading.Event()
+
+        def provider(prompt):
+            yield from BACKEND["demo_provider"](prompt)
+            self.release.wait(5)
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), BACKEND["handler_for"](provider))
+        self.worker = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.worker.start()
+        self.connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+
+    def tearDown(self):
+        self.release.set()
+        self.connection.close()
+        self.server.shutdown()
+        self.server.server_close()
+        self.worker.join()
+
+    def post(self, body, **headers):
+        self.connection.request("POST", "/work", body, {"Content-Type": "application/json", **headers})
+        return self.connection.getresponse()
+
+    def test_flushes_ordered_lines_before_provider_finishes(self):
+        with self.post(json.dumps({"prompt": "A😀"})) as response:
+            self.assertEqual(200, response.status)
+            self.assertEqual("application/x-ndjson; charset=utf-8", response.getheader("Content-Type"))
+            first = json.loads(response.readline())
+            self.assertEqual((1, "int characters = 2;"), (first["line"], first["code"]))
+            second = json.loads(response.readline())
+            self.assertEqual((2, "int utf16Units = 3;"), (second["line"], second["code"]))
+            self.release.set()
+            self.assertEqual({"type": "done"}, json.loads(response.readline()))
+            self.assertEqual(b"", response.read())
+
+    def test_rejects_invalid_prompts_and_browser_origins(self):
+        for body, headers, status in [
+            ('{"prompt":" "}', {}, 400),
+            ('{"prompt":"\\ud800"}', {}, 400),
+            ('{"prompt":"test"}', {"Origin": "https://example.test"}, 403),
+            ('{"prompt":"test"}', {"Host": "other.test"}, 403),
+            ('{"prompt":"test"}', {"Content-Type": "text/plain"}, 415),
+        ]:
+            with self.subTest(status=status), self.post(body, **headers) as response:
+                self.assertEqual(status, response.status)
+                response.read()
+
+
+class ProviderTest(unittest.TestCase):
+    @staticmethod
+    def events(*events):
+        return "".join(f"data: {json.dumps(event)}\r\n\r\n" for event in events).encode()
+
+    @staticmethod
+    def text(delta):
+        return {"type": "content_block_delta", "delta": {"type": "text_delta", "text": delta}}
+
+    def mock_connection(self, connect, payload):
+        response = io.BytesIO(payload)
+        response.status = 200
+        response.headers = Message()
+        response.headers["Content-Type"] = "text/event-stream"
+        connection = connect.return_value
+        connection.getresponse.return_value = response
+        return connection
+
+    def test_requests_the_configured_model_and_reassembles_split_lines(self):
+        payload = self.events(
+            self.text('{"code":"int x'),
+            self.text(' = 1;","explanation":"Set x."}\n{"code":"","explanation":"Hi there!"}'),
+            {"type": "ping"},
+            {"type": "message_delta", "delta": {"stop_reason": "end_turn"}},
+            {"type": "message_stop"},
+        )
+        with patch("work_mode_provider_stream.http.client.HTTPSConnection") as connect:
+            connection = self.mock_connection(connect, payload)
+            lines = claude_provider("Write Java", api_key="fixture-key", model="fixture-model")
+            self.assertEqual(("int x = 1;", "Set x."), next(lines))
+            method, path, body, headers = connection.request.call_args.args
+            self.assertEqual(("POST", "/v1/messages"), (method, path))
+            self.assertEqual("fixture-key", headers["x-api-key"])
+            request = json.loads(body)
+            self.assertTrue(request["stream"])
+            self.assertEqual("fixture-model", request["model"])
+            self.assertEqual([{"role": "user", "content": "Write Java"}], request["messages"])
+            self.assertEqual([("// Select this line to read the reply", "Hi there!")], list(lines))
+            connection.close.assert_called_once()
+
+    def test_rejects_malformed_or_unfinished_streams(self):
+        cases = [
+            self.events(self.text("not json\n")),
+            self.events({"type": "error"}),
+            self.events(self.text('{"code":"x"}')),
+            self.events({"type": "message_delta", "delta": {"stop_reason": "max_tokens"}},
+                        {"type": "message_stop"}),
+        ]
+        for payload in cases:
+            with self.subTest(payload=payload), self.assertRaises(ValueError):
+                list(decode_lines(claude_text(read_events(io.BytesIO(payload)))))
+
+    def test_openai_reassembles_deltas_and_uses_backend_credentials(self):
+        payload = self.events(
+            {"type": "response.output_text.delta", "delta": '{"code":"int'},
+            {"type": "response.output_text.delta", "delta": ' x = 1;"}\n{"code":"x++;","explanation":"Add one."}'},
+            {"type": "response.completed"},
+        )
+        with patch("work_mode_provider_stream.http.client.HTTPSConnection") as connect:
+            connection = self.mock_connection(connect, payload)
+            self.assertEqual([("int x = 1;", None), ("x++;", "Add one.")],
+                             list(openai_provider("Write Java", api_key="fixture-key", model="fixture-model")))
+            connect.assert_called_once_with("api.openai.com", timeout=20)
+            method, path, body, headers = connection.request.call_args.args
+            self.assertEqual(("POST", "/v1/responses"), (method, path))
+            self.assertEqual("Bearer fixture-key", headers["Authorization"])
+            request = json.loads(body)
+            self.assertEqual(("fixture-model", "Write Java", True, False),
+                             (request["model"], request["input"], request["stream"], request["store"]))
+            connection.close.assert_called_once()
+
+    def test_gemini_uses_candidate_text_and_skips_thought_parts(self):
+        payload = self.events(
+            {"candidates": [{"content": {"parts": [{"text": "private thought", "thought": True},
+                                                   {"text": '{"code":"int x'}]}}]},
+            {"candidates": [{"content": {"parts": [{"text": ' = 1;","explanation":"Set x."}'}]},
+                             "finishReason": "STOP"}]},
+        )
+        with patch("work_mode_provider_stream.http.client.HTTPSConnection") as connect:
+            connection = self.mock_connection(connect, payload)
+            self.assertEqual([("int x = 1;", "Set x.")],
+                             list(gemini_provider("Write Java", api_key="fixture-key", model="models/fixture-model")))
+            connect.assert_called_once_with("generativelanguage.googleapis.com", timeout=20)
+            method, path, body, headers = connection.request.call_args.args
+            self.assertEqual(("POST", "/v1beta/models/fixture-model:streamGenerateContent?alt=sse"), (method, path))
+            self.assertEqual("fixture-key", headers["x-goog-api-key"])
+            self.assertEqual([{"role": "user", "parts": [{"text": "Write Java"}]}], json.loads(body)["contents"])
+            connection.close.assert_called_once()
+
+    def test_openai_and_gemini_reject_interrupted_or_blocked_streams(self):
+        for consume, events in [
+            (openai_text, [{"type": "response.incomplete"}]),
+            (openai_text, [{"type": "response.refusal.done"}]),
+            (openai_text, [{"type": "response.output_text.delta", "delta": '{"code":"x;"}'}]),
+            (gemini_text, [{"promptFeedback": {"blockReason": "SAFETY"}}]),
+            (gemini_text, [{"candidates": [{"finishReason": "MAX_TOKENS"}]}]),
+            (gemini_text, [{"candidates": [{"content": {"parts": [{"text": '{"code":"x;"}'}]}}]}]),
+        ]:
+            with self.subTest(events=events), self.assertRaises(ValueError):
+                list(decode_lines(consume(events)))
+
+
+if __name__ == "__main__":
+    unittest.main()

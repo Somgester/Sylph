@@ -89,8 +89,36 @@ field is optional. End the stream with a `done` event.
 {"type":"done"}
 ```
 
-The client integration includes a local test server. A deployed model backend
-must implement this contract and manage provider credentials server-side.
+Try the local streaming backend in one terminal, then launch Sylph in another:
+
+```sh
+python3 scripts/work-mode-server.py
+```
+
+```sh
+SYLPH_WORK_MODE_URL=http://127.0.0.1:8765/work ./run.sh
+```
+
+Enter any nonblank prompt in **Work Mode Preview**. The demo backend streams
+two Java lines showing counts for the entered text. It listens on your machine
+only and requires no provider credentials.
+
+To use a live provider, set its key and model in the backend terminal and run
+`python3 scripts/work-mode-server.py --provider <provider>`.
+
+| Provider | API key variable | Model variable |
+| --- | --- | --- |
+| `claude` | `ANTHROPIC_API_KEY` | `SYLPH_CLAUDE_MODEL` |
+| `openai` | `OPENAI_API_KEY` | `SYLPH_OPENAI_MODEL` |
+| `gemini` | `GEMINI_API_KEY` | `SYLPH_GEMINI_MODEL` |
+
+Use a model ID available to your provider account. If the demo server is already
+running, stop it before starting another provider on the same port, or pass
+`--port` and update `SYLPH_WORK_MODE_URL`. The backend sends the entered prompt
+to the selected provider, which may charge for API usage. Keep keys in the
+backend environment. The request contains the entered prompt and the Work Mode
+instructions. Responses appear as preview text, and explanation-only replies
+appear in a thought cloud.
 
 ## Shortcuts
 

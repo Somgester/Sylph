@@ -35,7 +35,7 @@ final class WorkModeStream {
     void read(String prompt, Consumer<WorkModeReveal.Line> receive) throws IOException {
         var connection = (HttpURLConnection) endpoint.toURL().openConnection();
         connection.setConnectTimeout(5000);
-        connection.setReadTimeout(10000);
+        connection.setReadTimeout(30000);
         connection.setInstanceFollowRedirects(false);
         connection.setRequestMethod("POST");
         connection.setDoOutput(true);
