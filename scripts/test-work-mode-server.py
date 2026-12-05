@@ -66,6 +66,30 @@ class WorkModeServerTest(unittest.TestCase):
                 self.assertEqual(status, response.status)
                 response.read()
 
+    def test_each_provider_uses_only_the_credentials_for_each_request(self):
+        def provider(prompt, *, api_key, model):
+            yield "int result = 1;", f"{prompt} / {model}"
+            received.append(api_key)
+
+        received = []
+        for name in BACKEND["PROVIDERS"]:
+            with self.subTest(provider=name):
+                received.clear()
+                self.server.RequestHandlerClass = BACKEND["handler_for"](provider, provider_name=name)
+                for key, expected in [(None, 401), ("fixture-first", 200), ("fixture-second", 200), (None, 401)]:
+                    headers = {"Content-Type": "application/json", "X-Sylph-Model": "fixture-model"}
+                    if key:
+                        headers["Authorization"] = f"Bearer {key}"
+                    self.connection.request("POST", f"/work/{name}", '{"prompt":"Java"}', headers)
+                    with self.connection.getresponse() as response:
+                        self.assertEqual(expected, response.status)
+                        body = response.read()
+                        if key:
+                            self.assertNotIn(key.encode(), body)
+                            self.assertEqual({"type": "done"}, json.loads(body.splitlines()[-1]))
+                self.assertEqual(["fixture-first", "fixture-second"], received)
+
+
 
 class ProviderTest(unittest.TestCase):
     @staticmethod

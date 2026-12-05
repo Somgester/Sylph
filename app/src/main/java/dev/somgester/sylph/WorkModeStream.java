@@ -6,6 +6,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
+import java.net.Proxy;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
@@ -24,6 +25,11 @@ final class WorkModeStream {
 
     private final URI endpoint;
 
+    static final class CredentialsRequired extends IOException {
+
+        private static final long serialVersionUID = 1L;
+    }
+
     WorkModeStream(URI endpoint) {
         if (!AuthConfiguration.safeEndpoint(endpoint)
                 || endpoint.getRawQuery() != null) {
@@ -33,7 +39,29 @@ final class WorkModeStream {
     }
 
     void read(String prompt, Consumer<WorkModeReveal.Line> receive) throws IOException {
-        var connection = (HttpURLConnection) endpoint.toURL().openConnection();
+        read(prompt, null, receive);
+    }
+
+    WorkModeCredentials.Provider localProvider() {
+        if ("http".equals(endpoint.getScheme()) && "127.0.0.1".equals(endpoint.getHost())) {
+            for (var provider : WorkModeCredentials.Provider.values()) {
+                if (provider.route().equals(endpoint.getRawPath())) {
+                    return provider;
+                }
+            }
+        }
+        return null;
+    }
+
+    void read(String prompt, WorkModeCredentials.Entry credentials, Consumer<WorkModeReveal.Line> receive)
+            throws IOException {
+        var provider = localProvider();
+        if (credentials != null && provider != credentials.provider()) {
+            throw new IllegalArgumentException("Credentials require a matching local Work Mode provider.");
+        }
+        var url = endpoint.toURL();
+        var connection = (HttpURLConnection) (provider != null
+                ? url.openConnection(Proxy.NO_PROXY) : url.openConnection());
         connection.setConnectTimeout(5000);
         connection.setReadTimeout(30000);
         connection.setInstanceFollowRedirects(false);
@@ -41,14 +69,22 @@ final class WorkModeStream {
         connection.setDoOutput(true);
         connection.setRequestProperty("Content-Type", "application/json");
         connection.setRequestProperty("Accept", "application/x-ndjson");
+        if (credentials != null) {
+            connection.setRequestProperty("Authorization", "Bearer " + credentials.key());
+            connection.setRequestProperty("X-Sylph-Model", credentials.model());
+        }
         byte[] request = JSON.toJson(Map.of("prompt", prompt)).getBytes(StandardCharsets.UTF_8);
         connection.setFixedLengthStreamingMode(request.length);
         try {
             try (var body = connection.getOutputStream()) {
                 body.write(request);
             }
-            if (connection.getResponseCode() != 200) {
-                throw new IOException("Work Mode server returned HTTP " + connection.getResponseCode() + ".");
+            int status = connection.getResponseCode();
+            if (status == 401 && provider != null && credentials == null) {
+                throw new CredentialsRequired();
+            }
+            if (status != 200) {
+                throw new IOException("Work Mode server returned HTTP " + status + ".");
             }
             try (var reader = new BufferedReader(new InputStreamReader(
                     connection.getInputStream(), StandardCharsets.UTF_8))) {

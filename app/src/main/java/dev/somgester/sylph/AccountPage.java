@@ -4,9 +4,12 @@ import javafx.beans.binding.Bindings;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
+import javafx.scene.control.PasswordField;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -31,7 +34,7 @@ final class AccountPage extends ScrollPane implements AutoCloseable {
 
     private final Hyperlink openBrowser = new Hyperlink("Open browser again");
 
-    AccountPage(AccountController controller, Runnable onBack) {
+    AccountPage(AccountController controller, Runnable onBack, WorkModeCredentials credentials) {
         setId("account-page");
         setFitToWidth(true);
         setFitToHeight(true);
@@ -101,12 +104,61 @@ final class AccountPage extends ScrollPane implements AutoCloseable {
         card.getStyleClass().add("account-card");
         Label privacy = label("Your sign-in session ends when you close Sylph. Your files stay on this device.",
                 "settings-description");
-        VBox content = new VBox(16, heading, card, privacy);
+        VBox content = new VBox(16, heading, card, privacy, providerSettings(credentials));
         content.setMaxWidth(540);
         StackPane layout = new StackPane(content);
         layout.setAlignment(Pos.TOP_CENTER);
         layout.setPadding(new Insets(26, 24, 24, 24));
         setContent(layout);
+    }
+
+    private static VBox providerSettings(WorkModeCredentials credentials) {
+        Label title = label("Work Mode API keys", "account-name");
+        var provider = new ComboBox<WorkModeCredentials.Provider>();
+        provider.setId("account-provider");
+        provider.setAccessibleText("Work Mode provider");
+        provider.getItems().setAll(WorkModeCredentials.Provider.values());
+        provider.setValue(WorkModeCredentials.Provider.OPENAI);
+        PasswordField key = new PasswordField();
+        key.setId("account-provider-key");
+        key.setPromptText("API key");
+        key.setAccessibleText("API key");
+        TextField model = new TextField();
+        model.setId("account-provider-model");
+        model.setPromptText("Model ID");
+        model.setAccessibleText("Model ID");
+        Label feedback = label("", "settings-description");
+        Runnable refresh = () -> {
+            var entry = credentials.current(provider.getValue());
+            key.clear();
+            model.setText(entry == null ? "" : entry.model());
+            feedback.setText(entry == null ? "" : "Key set for this session.");
+        };
+        provider.setOnAction(event -> refresh.run());
+        refresh.run();
+        Button save = new Button("Use for this session");
+        save.setId("account-provider-save");
+        save.setOnAction(event -> {
+            try {
+                credentials.set(provider.getValue(), key.getText(), model.getText());
+                key.clear();
+                feedback.setText("Key set for this session.");
+            } catch (IllegalArgumentException invalid) {
+                feedback.setText(invalid.getMessage());
+            }
+        });
+        Button clear = new Button("Clear key");
+        clear.setId("account-provider-clear");
+        clear.setOnAction(event -> {
+            credentials.clear(provider.getValue());
+            key.clear();
+            feedback.setText("Key cleared.");
+        });
+        Label note = label("Used for new requests through your local Work Mode server. "
+                + "Enter your key again after restarting Sylph.", "settings-description");
+        VBox card = new VBox(8, title, note, provider, key, model, new FlowPane(8, 8, save, clear), feedback);
+        card.getStyleClass().add("account-card");
+        return card;
     }
 
     @Override

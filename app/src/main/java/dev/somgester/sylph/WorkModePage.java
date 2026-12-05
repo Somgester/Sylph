@@ -34,6 +34,8 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
 
     private final String endpoint;
 
+    private final WorkModeCredentials credentials;
+
     private final Label hint = new Label(PROMPT_HINT);
 
     private VBox openLine;
@@ -50,12 +52,13 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
 
     private boolean receiving;
 
-    WorkModePage(Runnable onBack) {
-        this(onBack, System.getenv("SYLPH_WORK_MODE_URL"));
+    WorkModePage(Runnable onBack, String endpoint) {
+        this(onBack, endpoint, new WorkModeCredentials());
     }
 
-    WorkModePage(Runnable onBack, String endpoint) {
+    WorkModePage(Runnable onBack, String endpoint, WorkModeCredentials credentials) {
         this.endpoint = endpoint;
+        this.credentials = credentials;
         setId("work-mode-page");
         setPadding(new Insets(16));
         Label title = new Label("Work Mode Preview");
@@ -133,19 +136,24 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
             hint.setText("Set SYLPH_WORK_MODE_URL to an HTTPS or loopback HTTP endpoint.");
             return;
         }
+        var provider = stream.localProvider();
+        var key = provider == null ? null : credentials.current(provider);
         resetResponse();
         WorkModeReveal response = reveal;
         receiving = true;
         hint.setText("Waiting for the Work Mode server…");
         request = Thread.startVirtualThread(() -> {
             try {
-                stream.read(prompt, line -> Platform.runLater(() -> {
+                stream.read(prompt, key, line -> Platform.runLater(() -> {
                     if (reveal == response) {
                         hint.setText("Receiving code. Select a revealed line to explain it.");
                         response.receive(line.code(), line.explanation());
                     }
                 }));
                 Platform.runLater(() -> finishStream(response, "Response received."));
+            } catch (WorkModeStream.CredentialsRequired missing) {
+                Platform.runLater(() -> finishStream(response,
+                        "Set your " + provider + " key and model in Account settings."));
             } catch (IOException failure) {
                 Platform.runLater(() -> finishStream(response, "Could not complete the Work Mode response."));
             }

@@ -22,12 +22,65 @@ import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class WorkModeStreamTest {
 
     @BeforeAll
     static void initialize() throws Exception {
         FxTestSupport.initialize();
+    }
+
+    @ParameterizedTest
+    @EnumSource(WorkModeCredentials.Provider.class)
+    void accountSettingsCredentialsReachOnlyTheLocalProviderRoute(WorkModeCredentials.Provider provider)
+            throws Exception {
+        var credentials = new WorkModeCredentials();
+        FxTestSupport.onFxThread(() -> {
+            try (var controller = new AccountController(null, uri -> { });
+                    var account = new AccountPage(controller, () -> { }, credentials)) {
+                new Scene(account, 650, 550);
+                account.applyCss();
+                account.layout();
+                @SuppressWarnings("unchecked")
+                var selection = (javafx.scene.control.ComboBox<WorkModeCredentials.Provider>)
+                        account.lookup("#account-provider");
+                selection.setValue(provider);
+                var key = (TextField) account.lookup("#account-provider-key");
+                key.setText("fixture-key");
+                ((TextField) account.lookup("#account-provider-model")).setText("fixture-model");
+                ((Button) account.lookup("#account-provider-save")).fire();
+                assertTrue(key.getText().isEmpty());
+            }
+            return null;
+        });
+        var received = new AtomicReference<List<String>>();
+        HttpServer server = server();
+        server.createContext(provider.route(), exchange -> {
+            try (exchange) {
+                received.set(List.of(exchange.getRequestHeaders().getFirst("Authorization"),
+                        exchange.getRequestHeaders().getFirst("X-Sylph-Model")));
+                exchange.sendResponseHeaders(200, 0);
+                exchange.getResponseBody().write("{\"type\":\"done\"}\n".getBytes(StandardCharsets.UTF_8));
+            }
+        });
+        server.start();
+        try {
+            var local = new WorkModeStream(endpoint(server).resolve(provider.route()));
+            local.read("prompt", credentials.current(provider), line -> { });
+            assertEquals(List.of("Bearer fixture-key", "fixture-model"), received.get());
+            var other = provider == WorkModeCredentials.Provider.OPENAI
+                    ? WorkModeCredentials.Provider.CLAUDE : WorkModeCredentials.Provider.OPENAI;
+            var mismatched = new WorkModeStream(endpoint(server).resolve(other.route()));
+            assertThrows(IllegalArgumentException.class,
+                    () -> mismatched.read("prompt", credentials.current(provider), line -> { }));
+            var demo = new WorkModeStream(endpoint(server));
+            assertThrows(IllegalArgumentException.class,
+                    () -> demo.read("prompt", credentials.current(provider), line -> { }));
+        } finally {
+            server.stop(0);
+        }
     }
 
     @Test

@@ -3,7 +3,7 @@
 
 import argparse
 import json
-import os
+import re
 from contextlib import closing
 from functools import partial
 from http.client import HTTPException
@@ -15,9 +15,9 @@ from work_mode_openai import openai_provider
 
 
 PROVIDERS = {
-    "claude": (claude_provider, "ANTHROPIC_API_KEY", "SYLPH_CLAUDE_MODEL"),
-    "openai": (openai_provider, "OPENAI_API_KEY", "SYLPH_OPENAI_MODEL"),
-    "gemini": (gemini_provider, "GEMINI_API_KEY", "SYLPH_GEMINI_MODEL"),
+    "claude": claude_provider,
+    "gemini": gemini_provider,
+    "openai": openai_provider,
 }
 
 
@@ -28,14 +28,16 @@ def demo_provider(prompt):
     yield f"int utf16Units = {units};", "Count the UTF-16 units Java uses to represent your prompt."
 
 
-def handler_for(provider):
+def handler_for(provider, *, provider_name="demo"):
+    route = "/work" if provider_name == "demo" else f"/work/{provider_name}"
+
     class WorkModeHandler(BaseHTTPRequestHandler):
         def setup(self):
             self.request.settimeout(10)
             super().setup()
 
         def do_POST(self):
-            if self.path != "/work":
+            if self.path != route:
                 self.send_error(404)
                 return
             if self.headers.get_all("Host") != [f"127.0.0.1:{self.server.server_port}"] or "Origin" in self.headers:
@@ -64,12 +66,23 @@ def handler_for(provider):
                 self.send_error(400)
                 return
 
+            selected = provider
+            if provider_name != "demo":
+                auth = self.headers.get_all("Authorization") or []
+                models = self.headers.get_all("X-Sylph-Model") or []
+                if len(auth) != 1 or not re.fullmatch(r"Bearer [!-~]{1,512}", auth[0]):
+                    self.send_error(401, "Set a provider key in Sylph Account settings")
+                    return
+                if len(models) != 1 or not re.fullmatch(r"(?:models/)?[A-Za-z0-9._:-]{1,128}", models[0]):
+                    self.send_error(400, "Set a provider model in Sylph Account settings")
+                    return
+                selected = partial(provider, api_key=auth[0][7:], model=models[0])
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             try:
-                with closing(provider(prompt.strip())) as lines:
+                with closing(selected(prompt.strip())) as lines:
                     for number, (code, explanation) in enumerate(lines, start=1):
                         if number > 500 or not isinstance(code, str) or "\r" in code or "\n" in code:
                             raise ValueError("Invalid provider output")
@@ -96,16 +109,10 @@ def main():
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--provider", choices=("demo", *PROVIDERS), default="demo")
     args = parser.parse_args()
-    provider = demo_provider
-    if args.provider in PROVIDERS:
-        selected, key_variable, model_variable = PROVIDERS[args.provider]
-        api_key = os.environ.get(key_variable, "").strip()
-        model = os.environ.get(model_variable, "").strip()
-        if not api_key or not model:
-            parser.error(f"{args.provider} mode requires {key_variable} and {model_variable}.")
-        provider = partial(selected, api_key=api_key, model=model)
-    with ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(provider)) as server:
-        print(f"Sylph Work Mode ({args.provider}) listening at http://127.0.0.1:{server.server_port}/work", flush=True)
+    handler = handler_for(PROVIDERS.get(args.provider, demo_provider), provider_name=args.provider)
+    with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
+        path = "/work" if args.provider == "demo" else f"/work/{args.provider}"
+        print(f"Sylph Work Mode ({args.provider}) listening at http://127.0.0.1:{server.server_port}{path}", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

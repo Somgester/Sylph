@@ -106,22 +106,30 @@ Enter any nonblank prompt in **Work Mode Preview**. The demo backend streams
 two Java lines showing counts for the entered text. It listens on your machine
 only and requires no provider credentials.
 
-To use a live provider, set its key and model in the backend terminal and run
-`python3 scripts/work-mode-server.py --provider <provider>`.
+### Provider keys in Account settings
 
-| Provider | API key variable | Model variable |
-| --- | --- | --- |
-| `claude` | `ANTHROPIC_API_KEY` | `SYLPH_CLAUDE_MODEL` |
-| `openai` | `OPENAI_API_KEY` | `SYLPH_OPENAI_MODEL` |
-| `gemini` | `GEMINI_API_KEY` | `SYLPH_GEMINI_MODEL` |
+Open **Account settings → Work Mode API keys**, choose a provider, and enter
+its API key and model ID. **Use for this session** applies the key to new Work
+Mode requests. Sylph holds a separate key for each provider in memory.
+**Clear key** removes the selected key. Closing Sylph clears all keys.
 
-Use a model ID available to your provider account. If the demo server is already
-running, stop it before starting another provider on the same port, or pass
-`--port` and update `SYLPH_WORK_MODE_URL`. The backend sends the entered prompt
-to the selected provider, which may charge for API usage. Keep keys in the
-backend environment. The request contains the entered prompt and the Work Mode
-instructions. Responses appear as preview text, and explanation-only replies
-appear in a thought cloud.
+The local server runs one provider per process. For example, start OpenAI mode
+and launch Sylph against it from a second terminal:
+
+```sh
+python3 scripts/work-mode-server.py --provider openai --port 8766
+```
+
+```sh
+SYLPH_WORK_MODE_URL=http://127.0.0.1:8766/work/openai ./run.sh
+```
+
+The server also has Claude and Gemini Developer API adapters. The startup line
+prints the matching route for the selected provider. Sylph sends credentials
+only to the matching loopback route, and the local server forwards the key for
+that request. Provider accounts and API terms apply. The Gemini Developer API
+has [age and use restrictions](https://aistudio.google.com/docs/terms#age-requirements).
+The demo uses `/work` and requires no key.
 
 ## Shortcuts
 

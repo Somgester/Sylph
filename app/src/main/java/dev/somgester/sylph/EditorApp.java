@@ -56,6 +56,8 @@ public class EditorApp extends Application {
 
     private AccountController account;
 
+    private final WorkModeCredentials workModeCredentials = new WorkModeCredentials();
+
     private LanguageServerManager languageServers;
 
     private LanguageServerSettings serverSettings;
@@ -259,7 +261,7 @@ public class EditorApp extends Application {
                 }
             });
         }
-        accountPage = new AccountPage(account, this::showEditor);
+        accountPage = new AccountPage(account, this::showEditor, workModeCredentials);
         chrome.accountMenu().connect(account);
         Scene scene = new Scene(root, 1100, 700);
         stage.setScene(scene);
@@ -496,7 +498,8 @@ public class EditorApp extends Application {
             case TERMINAL_EDITOR -> openTerminal(true);
             case SETTINGS -> toggleSettings();
             case ACCOUNT -> showAccount();
-            case WORK_MODE -> showToolPage(new WorkModePage(this::showEditor));
+            case WORK_MODE -> showToolPage(new WorkModePage(this::showEditor,
+                    System.getenv("SYLPH_WORK_MODE_URL"), workModeCredentials));
             case PREVIEW -> toggleMarkdownPreview();
             case AUTOSAVE -> settings.autoSaveProperty().set(!settings.autoSaveProperty().get());
             default -> throw new IllegalArgumentException("Unknown command: " + command);
@@ -1228,6 +1231,9 @@ public class EditorApp extends Application {
     }
 
     private void closeResources(boolean closeAccount) {
+        if (closeAccount) {
+            workModeCredentials.clear();
+        }
         closeWorkModePreview();
         if (closeAccount && kiroCapture != null) {
             kiroCapture.close();
