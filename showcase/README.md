@@ -22,3 +22,8 @@ Publish the contents of `showcase/dist/`, including the generated
 include their MIT notices there. The GitHub icon is from Font Awesome Free
 by Fonticons, Inc. and is licensed under CC BY 4.0. The build uses relative
 asset paths so it can be deployed under the Sylph project path on GitHub Pages.
+
+For GitHub Pages, set **Settings → Pages → Source** to **GitHub Actions**.
+The **Publish showcase to GitHub Pages** workflow builds and deploys changes
+under `showcase/` pushed to `main`. You can also run it manually from
+**Actions** on `main`. The deployment job shows the published site URL.

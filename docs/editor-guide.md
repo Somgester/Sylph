@@ -55,6 +55,12 @@ Matching query words are colored with the theme accent and bolded in both file a
 
 Press Mod+Shift+P, or start a query with `>`, to search application commands, including Reload Window. Use Up/Down to select, Enter or double-click to activate, and Esc or a click outside the panel to dismiss. Tab keeps focus within the panel. Commands unavailable in the current state are omitted.
 
+To open a workspace file by name, press Mod+P and type `open read`.
+In command mode (Mod+Shift+P), the same lookup is `>open read`.
+Files whose names start with what you type appear as you type, regardless of
+case. If several files match, choose a relative path before pressing Enter.
+The lookup runs locally inside the opened workspace.
+
 Reload Window rebuilds the scene and reopens the current folder and all open files with paths. Every dirty tab receives Save/Discard/Cancel protection, with autosave paused during the decision. Reload resets undo history, preview visibility, and sidebar presentation; theme and autosave preferences remain. Cancel retains the current scene and edits. The palette appears inside the existing window and follows both themes.
 
 ## Integrated terminal

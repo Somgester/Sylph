@@ -44,6 +44,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class CommandPaletteTest {
 
@@ -290,6 +291,41 @@ class CommandPaletteTest {
             assertFalse(palette().isVisible());
             return null;
         });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void openByNameShowsPathsWhileTypingAndRequiresADuplicateSelection(boolean commandMode) throws Exception {
+        Files.writeString(directory.resolve("Read me.md"), "root file");
+        Path nested = Files.createDirectory(directory.resolve("notes"));
+        Files.writeString(nested.resolve("Read me.md"), "nested file");
+        Files.writeString(nested.resolve("old Read me.md"), "partial match");
+        Files.writeString(nested.resolve("Read notes.txt"), "other file");
+        create();
+        FxTestSupport.onFxThread(() -> {
+            var scene = stage.getScene();
+            app.openFolder(directory, (Sidebar) scene.lookup("#sidebar"), (Label) scene.lookup("#status"));
+            EditorShortcutsTest.press(scene, KeyCode.P, commandMode, false, true);
+            query().appendText("open read");
+            return null;
+        });
+        FxTestSupport.await(() -> results().getItems().size() == 3);
+        FxTestSupport.onFxThread(() -> {
+            assertTrue(palette().isVisible());
+            assertTrue(results().isVisible());
+            query().appendText(" me.md");
+            return null;
+        });
+        FxTestSupport.await(() -> results().getItems().size() == 2);
+        FxTestSupport.onFxThread(() -> {
+            assertEquals(-1, results().getSelectionModel().getSelectedIndex());
+            key(KeyCode.ENTER);
+            assertTrue(palette().isVisible());
+            results().getSelectionModel().select(0);
+            key(KeyCode.ENTER);
+            return null;
+        });
+        FxTestSupport.await(() -> editor().getText().equals("nested file"));
     }
 
     @Test

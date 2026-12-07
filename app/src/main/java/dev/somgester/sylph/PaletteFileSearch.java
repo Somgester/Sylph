@@ -11,6 +11,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
+import java.util.function.Predicate;
 
 final class PaletteFileSearch {
 
@@ -32,6 +33,14 @@ final class PaletteFileSearch {
 
     static Result search(Path root, String query) throws IOException {
         var words = PaletteMatch.words(query);
+        return search(root, file -> PaletteMatch.matches(root.relativize(file).toString(), words));
+    }
+
+    static Result findByName(Path root, String prefix) throws IOException {
+        return search(root, file -> file.getFileName().toString().regionMatches(true, 0, prefix, 0, prefix.length()));
+    }
+
+    private static Result search(Path root, Predicate<Path> matches) throws IOException {
         List<Path> files = new ArrayList<>();
         int[] unreadable = {0};
         boolean[] limited = {false};
@@ -52,7 +61,7 @@ final class PaletteFileSearch {
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
                 checkCancelled();
-                if (attributes.isRegularFile() && PaletteMatch.matches(root.relativize(file).toString(), words)) {
+                if (attributes.isRegularFile() && matches.test(file)) {
                     if (files.size() == RESULT_LIMIT) {
                         limited[0] = true;
                         return FileVisitResult.TERMINATE;

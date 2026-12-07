@@ -39,6 +39,8 @@ import javafx.scene.text.TextFlow;
 // An in-scene overlay: no extra window, and theme values inherit from the editor.
 final class CommandPalette extends StackPane implements AutoCloseable {
 
+    private static final String OPEN_PREFIX = "open ";
+
     private record Entry(String label, EditorShortcuts.Command command, Path file, String query,
             KiroSessions.Session session) { }
 
@@ -293,19 +295,28 @@ final class CommandPalette extends StackPane implements AutoCloseable {
             return;
         }
         String text = query.getText().stripLeading();
-        if (text.startsWith(">")) {
-            List<Entry> commands = Arrays.stream(EditorShortcuts.Command.values())
+        boolean commands = text.startsWith(">");
+        String lookup = commands ? text.substring(1) : text;
+        boolean byName = lookup.regionMatches(true, 0, OPEN_PREFIX, 0, OPEN_PREFIX.length());
+        if (commands && !byName) {
+            List<Entry> matchingCommands = Arrays.stream(EditorShortcuts.Command.values())
                     .filter(command -> command != EditorShortcuts.Command.PALETTE
                             && command != EditorShortcuts.Command.QUICK_OPEN)
                     .filter(enabled)
-                    .filter(command -> PaletteFileSearch.matches(command.label(), text.substring(1)))
-                    .map(command -> new Entry(command.help(), command, null, text.substring(1), null)).toList();
-            publish(commands);
+                    .filter(command -> PaletteFileSearch.matches(command.label(), lookup))
+                    .map(command -> new Entry(command.help(), command, null, lookup, null)).toList();
+            publish(matchingCommands);
             status.setText("Commands • Enter to run • Esc to close");
             return;
         }
+        String fileName = byName ? lookup.substring(OPEN_PREFIX.length()).strip() : "";
         Path root = folder.get();
-        List<Path> history = List.copyOf(recentFiles.get());
+        if (byName && (root == null || fileName.isEmpty())) {
+            publish(List.of());
+            status.setText(root == null ? "Open a workspace folder first." : "Enter a file name after “open”.");
+            return;
+        }
+        List<Path> history = byName ? List.of() : List.copyOf(recentFiles.get());
         if (root == null && history.isEmpty()) {
             publish(List.of());
             status.setText("Open a folder to search its files. Type > to search commands.");
@@ -327,20 +338,29 @@ final class CommandPalette extends StackPane implements AutoCloseable {
                 }
                 boolean recentOnly = text.isBlank() && !recent.isEmpty();
                 var found = root == null || recentOnly ? new PaletteFileSearch.Result(List.of(), false, 0)
-                        : PaletteFileSearch.search(root, text);
+                        : byName ? PaletteFileSearch.findByName(root, fileName) : PaletteFileSearch.search(root, text);
                 var paths = new LinkedHashSet<>(recent);
                 paths.addAll(found.files());
                 boolean limited = found.limited() || paths.size() > 200;
                 List<Entry> entries = paths.stream().limit(200)
-                        .map(file -> new Entry(fileLabel(root, file), null, file, text, null)).toList();
+                        .map(file -> new Entry(fileLabel(root, file), null, file, byName ? fileName : text, null))
+                        .toList();
                 Platform.runLater(() -> {
                     if (closed || !isVisible() || revision != requestedRevision
                             || !java.util.Objects.equals(root, folder.get())) {
                         return;
                     }
                     publish(entries);
+                    if (byName && entries.size() > 1) {
+                        results.getSelectionModel().clearSelection();
+                    }
                     String message = recentOnly || root == null ? "Recent files • Enter to open"
                             : limited ? "First 200 matches • Narrow your search" : "Files in " + root;
+                    if (byName && !limited) {
+                        message = entries.isEmpty() ? "No file names start with “" + fileName + "”."
+                                : entries.size() == 1 ? "Press Enter to open."
+                                        : "Choose a path and press Enter to open.";
+                    }
                     status.setText(message + (found.unreadable() == 0 ? "" : " • Some paths could not be read"));
                 });
             } catch (CancellationException cancelled) {
