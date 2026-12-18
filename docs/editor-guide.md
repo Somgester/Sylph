@@ -93,7 +93,7 @@ demo at `http://127.0.0.1:8765/work` use local follow-up answers.
 For provider-backed prompts, use **Effort** to choose Low, Medium, High, Max,
 or Somgester. Somgester is the highest tier. Medium sends your prompt as
 entered. Other levels add guidance about how much detail to cover.
-The configured model handles every level.
+Every level uses your Account Settings model by default.
 The bundled loopback provider routes receive the selected tier in an `effort`
 field and add the guidance on the server. Custom endpoints receive it as part
 of the prompt. Restart the local server after updating Sylph to use this field.
@@ -143,6 +143,11 @@ python3 scripts/work-mode-server.py --provider openai --port 8766
 ```sh
 SYLPH_WORK_MODE_URL=http://127.0.0.1:8766/work/openai ./run.sh
 ```
+
+To use a different model for Somgester, start the backend with
+`--effort-model somgester=MODEL_ID` using a model ID for the selected provider.
+Repeat `--effort-model` to configure other tiers. Follow-up questions and
+requests without an effort field use the Account Settings model.
 
 The server also has Claude and Gemini Developer API adapters. The startup line
 prints the matching route for the selected provider. Sylph sends credentials

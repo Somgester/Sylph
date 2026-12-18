@@ -1,3 +1,4 @@
+import argparse
 import http.client
 import io
 import json
@@ -77,7 +78,8 @@ class WorkModeServerTest(unittest.TestCase):
         for name in BACKEND["PROVIDERS"]:
             with self.subTest(provider=name):
                 received.clear()
-                self.server.RequestHandlerClass = BACKEND["handler_for"](provider, provider_name=name)
+                self.server.RequestHandlerClass = BACKEND["handler_for"](
+                    provider, provider_name=name, effort_models={"somgester": "fixture-somgester"})
                 for key, expected in [(None, 401), ("fixture-first", 200), ("fixture-second", 200), (None, 401)]:
                     headers = {"Content-Type": "application/json", "X-Sylph-Model": "fixture-model"}
                     if key:
@@ -92,9 +94,16 @@ class WorkModeServerTest(unittest.TestCase):
                             self.assertEqual({"type": "done"}, json.loads(body.splitlines()[-1]))
                             explanation = json.loads(body.splitlines()[0])["explanation"]
                             guidance = BACKEND["EFFORT_GUIDANCE"]["somgester"] + "\n\n" if effort else ""
-                            self.assertEqual(f"{guidance}Java / fixture-model", explanation)
+                            expected_model = "fixture-somgester" if effort else "fixture-model"
+                            self.assertEqual(f"{guidance}Java / {expected_model}", explanation)
                 self.assertEqual(["fixture-first", "fixture-second"], received)
 
+    def test_effort_model_argument_accepts_only_known_tiers_and_model_ids(self):
+        parse = BACKEND["effort_model"]
+        self.assertEqual(("somgester", "models/fixture"), parse("somgester=models/fixture"))
+        for value in ("unknown=fixture", "somgester", "somgester=", "high=bad model"):
+            with self.subTest(value=value), self.assertRaises(argparse.ArgumentTypeError):
+                parse(value)
 
 
 class ProviderTest(unittest.TestCase):

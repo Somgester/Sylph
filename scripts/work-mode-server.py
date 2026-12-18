@@ -28,6 +28,15 @@ EFFORT_GUIDANCE = {
     "somgester": "Evaluate alternatives, compatibility, failure cases, and verification before choosing an approach.",
 }
 
+MODEL_ID = re.compile(r"(?:models/)?[A-Za-z0-9._:-]{1,128}")
+
+
+def effort_model(value):
+    tier, _, model = value.partition("=")
+    if tier not in EFFORT_GUIDANCE or not MODEL_ID.fullmatch(model):
+        raise argparse.ArgumentTypeError("expected TIER=MODEL with a valid Work Mode tier and model ID")
+    return tier, model
+
 
 def demo_provider(prompt):
     characters = len(prompt)
@@ -36,8 +45,9 @@ def demo_provider(prompt):
     yield f"int utf16Units = {units};", "Count the UTF-16 units Java uses to represent your prompt."
 
 
-def handler_for(provider, *, provider_name="demo"):
+def handler_for(provider, *, provider_name="demo", effort_models=None):
     route = "/work" if provider_name == "demo" else f"/work/{provider_name}"
+    model_overrides = dict(effort_models or {})
 
     class WorkModeHandler(BaseHTTPRequestHandler):
         def setup(self):
@@ -85,10 +95,11 @@ def handler_for(provider, *, provider_name="demo"):
                 if len(auth) != 1 or not re.fullmatch(r"Bearer [!-~]{1,512}", auth[0]):
                     self.send_error(401, "Set a provider key in Sylph Account settings")
                     return
-                if len(models) != 1 or not re.fullmatch(r"(?:models/)?[A-Za-z0-9._:-]{1,128}", models[0]):
+                if len(models) != 1 or not MODEL_ID.fullmatch(models[0]):
                     self.send_error(400, "Set a provider model in Sylph Account settings")
                     return
-                selected = partial(provider, api_key=auth[0][7:], model=models[0])
+                model = model_overrides.get(effort, models[0]) if "effort" in data else models[0]
+                selected = partial(provider, api_key=auth[0][7:], model=model)
                 if guidance := EFFORT_GUIDANCE[effort]:
                     prompt = f"{guidance}\n\n{prompt}"
             self.send_response(200)
@@ -122,8 +133,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--provider", choices=("demo", *PROVIDERS), default="demo")
+    parser.add_argument("--effort-model", metavar="TIER=MODEL", action="append", type=effort_model, default=[],
+                        help="use a specific model for a Work Mode effort tier (repeatable)")
     args = parser.parse_args()
-    handler = handler_for(PROVIDERS.get(args.provider, demo_provider), provider_name=args.provider)
+    effort_models = dict(args.effort_model)
+    if len(effort_models) != len(args.effort_model):
+        parser.error("configure each effort tier only once")
+    if effort_models and args.provider == "demo":
+        parser.error("--effort-model requires a provider other than demo")
+    handler = handler_for(PROVIDERS.get(args.provider, demo_provider), provider_name=args.provider,
+                          effort_models=effort_models)
     with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
         path = "/work" if args.provider == "demo" else f"/work/{args.provider}"
         print(f"Sylph Work Mode ({args.provider}) listening at http://127.0.0.1:{server.server_port}{path}", flush=True)
