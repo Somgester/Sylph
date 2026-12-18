@@ -246,9 +246,13 @@ for setup and usage.
   temporary WAV file. The transcript returns to the prompt for review before
   submission. The worker cleans up its temporary audio and transcript files.
 - **Output.** `WorkModeSpeechPlayback` passes the selected explanation to
-  `LocalTextToSpeech`, which runs the configured eSpeak NG executable.
+  `LocalTextToSpeech`, which runs eSpeak NG to synthesize a WAV for Java Sound.
   Closing the thought bubble, pressing Resume, or leaving Work Mode cancels
   active playback.
+
+The Linux release launcher supplies paths to Whisper CLI, its English model,
+and eSpeak NG from the installed bundle. Environment variables can override
+these paths. See [voice setup](editor-guide.md#local-voice-input).
 
 ## Thread boundaries and disposal
 

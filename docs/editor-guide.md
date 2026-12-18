@@ -90,21 +90,25 @@ demo at `http://127.0.0.1:8765/work` use local follow-up answers.
 
 ### Local voice input
 
-With [whisper.cpp](https://github.com/ggml-org/whisper.cpp) installed, set
-`SYLPH_STT_EXECUTABLE` and `SYLPH_STT_MODEL` to the absolute paths of
-`whisper-cli` and its local model file before starting Sylph. In Work Mode,
+The Linux release includes Whisper CLI and an English speech model. In Work Mode,
 click **Talk**, speak into the default microphone, then click **Stop**.
 Recording stops after 30 seconds if you leave it running. Sylph transcribes
 the audio locally and adds the text to your prompt for review. Click
 **Run prompt** when you are ready to submit it.
 
+When running a source checkout, set `SYLPH_STT_EXECUTABLE` and
+`SYLPH_STT_MODEL` to the absolute paths of your [whisper.cpp](https://github.com/ggml-org/whisper.cpp)
+executable and local model. The same variables can override the release defaults.
+
 ### Local read-aloud
 
-Install [eSpeak NG](https://github.com/espeak-ng/espeak-ng) and set
-`SYLPH_TTS_EXECUTABLE` to the absolute path of `espeak-ng` before starting
-Sylph. Open a Work Mode thought bubble and click **Read aloud** to hear its
-explanation. **Stop reading**, closing the bubble, or leaving Work Mode stops
-playback.
+The Linux release includes eSpeak NG. Open a Work Mode thought bubble and
+click **Read aloud** to hear its explanation. **Stop reading**, closing the
+bubble, or leaving Work Mode stops playback.
+
+When running a source checkout or using a different synthesizer executable,
+set `SYLPH_TTS_EXECUTABLE` to the absolute path of
+[`espeak-ng`](https://github.com/espeak-ng/espeak-ng) before starting Sylph.
 
 ### Work Mode streaming endpoint
 

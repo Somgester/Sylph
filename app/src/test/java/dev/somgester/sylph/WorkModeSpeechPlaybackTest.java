@@ -77,11 +77,14 @@ class WorkModeSpeechPlaybackTest {
         Path executable = Files.writeString(directory.resolve("voice fixture"), """
                 #!/usr/bin/env bash
                 set -euo pipefail
-                [[ "$*" == "-b 1 --stdin" ]]
+                [[ "$1 $2 $3 $4" == "-b 1 --stdin -w" ]]
                 cat > "$(dirname "$0")/spoken"
+                printf '%064d' 0 > "$5"
                 """);
         assertTrue(executable.toFile().setExecutable(true));
-        new LocalTextToSpeech(executable).speak("Explain café.");
+        Path audio = directory.resolve("speech.wav");
+        new LocalTextToSpeech(executable).synthesize("Explain café.", audio);
         assertEquals("Explain café.", Files.readString(directory.resolve("spoken")));
+        assertEquals(64, Files.size(audio));
     }
 }

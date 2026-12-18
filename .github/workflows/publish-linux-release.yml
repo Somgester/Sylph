@@ -36,16 +36,17 @@ jobs:
           java-version: '21'
       - name: Check Sylph
         run: ./gradlew :app:check
+      - name: Install native build and smoke-test tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends cmake ninja-build g++ xvfb xauth x11-utils
       - name: Package Linux x86-64
         run: ./scripts/package-linux.sh
       - name: Verify release archive
         working-directory: app/build/releases
         run: sha256sum --check sylph-linux-x86_64.tar.gz.sha256
       - name: Smoke-test the installed release
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends xvfb xauth x11-utils
-          xvfb-run -a python3 scripts/test-release-install.py app/build/releases
+        run: xvfb-run -a python3 scripts/test-release-install.py app/build/releases
       - name: Publish stable release with installer assets
         env:
           GH_TOKEN: ${{ github.token }}

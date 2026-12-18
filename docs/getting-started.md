@@ -160,7 +160,12 @@ Rerun the
 installer to switch to a newer bundle. Existing bundle directories remain
 available on disk. Launching Sylph requires a graphical desktop.
 
-To build the release files and exercise the installer locally on Linux x86-64:
+The Linux bundle includes Whisper CLI, a small English speech model, and
+eSpeak NG. Voice input and read-aloud are ready when you launch the installed
+app. See the [voice controls](editor-guide.md#local-voice-input).
+
+To build the release files and exercise the installer locally on Linux x86-64,
+install CMake, Ninja, and a C/C++ compiler first:
 
 ```bash
 ./scripts/package-linux.sh

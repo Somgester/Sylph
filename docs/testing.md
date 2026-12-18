@@ -54,6 +54,8 @@ editor windows. `AppIconTest` covers logo scaling and window-icon bounds through
 The [release smoke test](getting-started.md#install-from-a-github-release) installs
 the packaged archive in a temporary home, verifies the launcher and desktop entry,
 checks the bundled Java and Herdr binaries, and starts Sylph on a virtual display.
+It also synthesizes sample speech with the bundled eSpeak NG and checks that
+the bundled Whisper CLI transcribes it without a microphone or speakers.
 
 For Work Mode voice, run `./test.sh --tests '*WorkMode*'`. Fixtures check
 transcript insertion, temporary audio cleanup, text sent to the synthesizer,

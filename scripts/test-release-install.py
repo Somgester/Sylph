@@ -10,7 +10,7 @@ import tempfile
 import time
 
 
-def verify_window(launcher, workspace, env):
+def verify_window(launcher, workspace, env, voice_defaults):
     with tempfile.TemporaryFile() as log:
         with subprocess.Popen([launcher, "."], cwd=workspace, env=env, stdout=log, stderr=log) as app:
             try:
@@ -19,6 +19,10 @@ def verify_window(launcher, workspace, env):
                     windows = subprocess.check_output(["xwininfo", "-root", "-tree"], env=env,
                                                       encoding="utf-8", errors="replace", timeout=3)
                     if '"Sylph": ("dev.somgester.sylph.EditorApp"' in windows:
+                        process_env = Path(f"/proc/{app.pid}/environ").read_bytes().split(b"\0")
+                        for key, value in voice_defaults.items():
+                            if os.fsencode(f"{key}={value}") not in process_env:
+                                raise RuntimeError(f"The installed launcher did not set {key}.")
                         return
                     time.sleep(0.2)
                 log.seek(0)
@@ -64,9 +68,28 @@ def smoke_install(releases):
 
         subprocess.run([current / "runtime/bin/java", "-version"], env=env, check=True, timeout=10)
         subprocess.run([current / "lib/herdr/bin/herdr", "--version"], env=env, check=True, timeout=10)
+
+        voice = current / "voice"
+        voice_defaults = {
+            "SYLPH_STT_EXECUTABLE": voice.resolve() / "whisper-cli",
+            "SYLPH_STT_MODEL": voice.resolve() / "ggml-tiny.en-q5_1.bin",
+            "SYLPH_TTS_EXECUTABLE": voice.resolve() / "espeak-ng",
+        }
+        for key in voice_defaults:
+            env.pop(key, None)
+        audio = root / "sample.wav"
+        transcript = root / "sample"
+        subprocess.run([voice / "espeak-ng", "--stdin", "-w", audio], input="This is a voice test.",
+                       text=True, env=env, check=True, timeout=10)
+        subprocess.run([voice / "whisper-cli", "-t", "2", "--model", voice / "ggml-tiny.en-q5_1.bin", "--file", audio,
+                        "--output-txt", "--output-file", transcript, "--no-prints", "--no-timestamps"],
+                       env=env, check=True, timeout=60)
+        if not transcript.with_suffix(".txt").read_text(encoding="utf-8").strip():
+            raise RuntimeError("Bundled Whisper CLI produced an empty transcript.")
+
         workspace = root / "workspace"
         workspace.mkdir()
-        verify_window(launcher, workspace, env)
+        verify_window(launcher, workspace, env, voice_defaults)
     print("Release install and launch smoke test passed.")
 
 
