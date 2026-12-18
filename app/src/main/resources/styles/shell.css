@@ -326,6 +326,40 @@
     -fx-opacity: 0.7;
 }
 
+#startup-mode-page .startup-mode-card {
+    -fx-background-color: -shell-surface;
+    -fx-background-radius: 14px;
+    -fx-border-color: -shell-border;
+    -fx-border-radius: 14px;
+}
+
+#startup-mode-page .startup-mode-title {
+    -fx-text-fill: -shell-text;
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+}
+
+#startup-mode-page .startup-mode-detail {
+    -fx-text-fill: -shell-muted;
+}
+
+#startup-mode-page .button {
+    -fx-background-color: -shell-raised;
+    -fx-background-radius: 7px;
+    -fx-border-color: -shell-border;
+    -fx-border-radius: 7px;
+    -fx-text-fill: -shell-text;
+    -fx-padding: 7px 13px;
+}
+
+#startup-mode-page #startup-manual {
+    -fx-background-color: -shell-brand-surface;
+}
+
+#startup-mode-page .button:hover, #startup-mode-page .button:focused {
+    -fx-border-color: -shell-accent;
+}
+
 #editor-tabs > .tab-header-area > .tab-header-background,
 #terminal-panel > .tab-header-area > .tab-header-background,
 #plan-mode-source-tabs > .tab-header-area > .tab-header-background {

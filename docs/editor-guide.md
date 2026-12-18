@@ -69,6 +69,11 @@ Mod+Shift+Backtick toggles the bottom terminal panel; Mod+Backtick creates a ter
 
 ## Work Mode Preview
 
+When Sylph starts without a workspace argument, choose **Manual editing** to
+open the editor or **Work Mode** to open the prompt view. Press Enter to choose
+Manual editing or Esc to dismiss the choice. Start with `sylph .` to open the
+current workspace directly.
+
 Open **Work Mode Preview** from the command palette. Enter `Add 12 and 3` and
 select **Run prompt**, or select **Play example** for a multiplication example.
 The offline prompt preview accepts two whole numbers of up to nine digits each.

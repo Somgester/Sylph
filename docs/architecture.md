@@ -222,6 +222,9 @@ See [authentication](authentication.md) for setup and callback details.
 
 ## Work Mode and Plan Mode
 
+`StartupModePage` offers the editor or Work Mode when Sylph starts without
+arguments. An explicit workspace argument opens through `EditorApp` directly.
+
 `WorkModePage` plays local examples or receives line-by-line events from a
 configured endpoint on a background thread. `WorkModeReveal` buffers lines
 while playback is paused. Follow-ups for provider responses use a separate

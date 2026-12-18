@@ -15,6 +15,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.BorderPane;
 import javafx.stage.Stage;
@@ -46,16 +47,42 @@ class EditorAppTest {
             var sidebar = (Sidebar) scene.getRoot().lookup("#sidebar");
             var status = (Label) scene.getRoot().lookup("#status");
             try {
-                app.openStartupFolder(List.of());
+                app.openStartup(List.of());
+                assertNotNull(scene.lookup("#startup-mode-page"));
                 assertNull(sidebar.getRootDirectory());
+                ((Button) scene.lookup("#startup-manual")).fire();
+                assertNull(scene.lookup("#startup-mode-page"));
+                assertNotNull(scene.lookup("#terminal-workspace"));
                 assertEquals("Ready", status.getText());
 
-                app.openStartupFolder(List.of(tempDir.resolve("missing folder").toString()));
+                app.openStartup(List.of(tempDir.resolve("missing folder").toString()));
                 assertNull(sidebar.getRootDirectory());
                 assertTrue(status.getText().startsWith("Could not open folder: "));
 
-                app.openStartupFolder(List.of("."));
+                app.openStartup(List.of("."));
                 assertEquals(currentDirectory, sidebar.getRootDirectory());
+                assertNull(scene.lookup("#startup-mode-page"));
+            } finally {
+                app.closeResources();
+            }
+            return null;
+        });
+    }
+
+    @Test
+    void startupWorkModeOpensPromptWithoutSubmittingIt() throws Exception {
+        onFxThread(() -> {
+            var app = new EditorApp();
+            var settings = new AppSettings(new AppSettingsTest.MemoryStore(new AppSettings.Values(false, false, 2)));
+            var scene = app.createScene(new Stage(), settings);
+            try {
+                app.openStartup(List.of());
+                ((Button) scene.lookup("#startup-work-mode")).fire();
+                assertNotNull(scene.lookup("#work-mode-prompt"));
+                assertTrue(scene.lookup("#work-mode-pause").isDisabled());
+                ((Button) scene.lookup("#work-mode-back")).fire();
+                assertNotNull(scene.lookup("#terminal-workspace"));
+                assertNull(scene.lookup("#startup-mode-page"));
             } finally {
                 app.closeResources();
             }

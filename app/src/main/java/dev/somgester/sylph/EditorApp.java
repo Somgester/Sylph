@@ -150,7 +150,7 @@ public class EditorApp extends Application {
         recentFiles = new RecentFiles(RecentFiles.preferencesStore());
         createScene(primaryStage, new AppSettings(AppSettings.preferencesStore()),
                 new LanguageServerSettings(LanguageServerSettings.preferencesStore()));
-        openStartupFolder(getParameters().getRaw());
+        openStartup(getParameters().getRaw());
         primaryStage.show();
         String updateRoot = System.getenv("SYLPH_UPDATE_ROOT");
         if (updateRoot != null && !updateRoot.isBlank()) {
@@ -160,8 +160,9 @@ public class EditorApp extends Application {
         }
     }
 
-    void openStartupFolder(List<String> arguments) {
+    void openStartup(List<String> arguments) {
         if (arguments.isEmpty()) {
+            showToolPage(new StartupModePage(this::showEditor, this::showWorkMode));
             return;
         }
         if (arguments.size() != 1) {
@@ -311,6 +312,11 @@ public class EditorApp extends Application {
 
     private void showAccount() {
         showToolPage(accountPage);
+    }
+
+    private void showWorkMode() {
+        showToolPage(new WorkModePage(this::showEditor,
+                System.getenv("SYLPH_WORK_MODE_URL"), workModeCredentials));
     }
 
     private void showToolPage(Node page) {
@@ -500,8 +506,7 @@ public class EditorApp extends Application {
             case TERMINAL_EDITOR -> openTerminal(true);
             case SETTINGS -> toggleSettings();
             case ACCOUNT -> showAccount();
-            case WORK_MODE -> showToolPage(new WorkModePage(this::showEditor,
-                    System.getenv("SYLPH_WORK_MODE_URL"), workModeCredentials));
+            case WORK_MODE -> showWorkMode();
             case PLAN_MODE -> {
                 Path workspace = sidebar.getRootDirectory();
                 showToolPage(new PlanModePage(this::showEditor, workspace, new PlanModeWebSearch(),
@@ -1320,6 +1325,9 @@ public class EditorApp extends Application {
         File selected = chooser.showDialog(stage);
         if (selected != null) {
             openFolder(selected.toPath(), sidebar, status);
+            if (root.getCenter() instanceof StartupModePage) {
+                showEditor();
+            }
         }
     }
 
