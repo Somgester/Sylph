@@ -70,6 +70,8 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
 
     private final WorkModeSpeechPlayback.Voice localSpeaker;
 
+    private final WorkModeNarration narration;
+
     private WorkModeSpeechPlayback playback;
 
     private final Label hint = new Label(PROMPT_HINT);
@@ -122,6 +124,10 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
         back.setId("work-mode-back");
         back.setOnAction(event -> onBack.run());
         HBox heading = new HBox(12, title, back);
+        narration = speaker == null ? null : new WorkModeNarration(speaker, hint::setText);
+        if (narration != null) {
+            heading.getChildren().add(1, narration);
+        }
         heading.setAlignment(Pos.CENTER_LEFT);
         hint.getStyleClass().add("work-mode-hint");
         hint.setText(promptHint());
@@ -275,6 +281,7 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
 
     private void resetResponse() {
         timer.stop();
+        stopNarration();
         cancelStream();
         dismissExplanation();
         followUpStream = null;
@@ -297,6 +304,7 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
         pause.setSelected(paused);
         pause.setText(paused ? "Resume" : "Pause");
         if (paused) {
+            stopNarration();
             reveal.pause();
         } else {
             dismissExplanation();
@@ -309,7 +317,7 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
             var step = incoming.next();
             reveal.receive(step.code(), Optional.of(step.explanation()));
         }
-        if (pause.isSelected()) {
+        if (pause.isSelected() || (narration != null && narration.isSpeaking())) {
             return;
         }
         var next = reveal.revealNext();
@@ -317,7 +325,18 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
             timer.stop();
             pause.setDisable(true);
         }
-        next.ifPresent(this::appendLine);
+        next.ifPresent(line -> {
+            appendLine(line);
+            if (narration != null) {
+                line.explanation().ifPresent(narration::speak);
+            }
+        });
+    }
+
+    private void stopNarration() {
+        if (narration != null) {
+            narration.stop();
+        }
     }
 
     private void appendLine(WorkModeReveal.Line line) {
@@ -476,6 +495,7 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
     @Override
     public void close() {
         timer.stop();
+        stopNarration();
         if (voice != null) {
             voice.close();
         }

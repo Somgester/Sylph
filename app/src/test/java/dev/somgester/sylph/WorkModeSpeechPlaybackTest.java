@@ -1,16 +1,21 @@
 package dev.somgester.sylph;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
@@ -64,6 +69,44 @@ class WorkModeSpeechPlaybackTest {
             });
             assertTrue(stopped.await(3, TimeUnit.SECONDS));
         } finally {
+            FxTestSupport.onFxThread(() -> {
+                ((WorkModePage) scene.getRoot()).close();
+                return null;
+            });
+        }
+    }
+
+    @Test
+    void narrationKeepsExplanationsInOrderAndSpeaksSeparateSentences() throws Exception {
+        var spoken = new CopyOnWriteArrayList<String>();
+        var firstSpeaking = new CountDownLatch(1);
+        var releaseFirst = new CountDownLatch(1);
+        var scene = FxTestSupport.onFxThread(() -> new Scene(new WorkModePage(
+                () -> { }, null, new WorkModeCredentials(), null, text -> {
+                    spoken.add(text);
+                    if (spoken.size() == 1) {
+                        firstSpeaking.countDown();
+                        assertTrue(releaseFirst.await(5, TimeUnit.SECONDS));
+                    }
+                }), 650, 450));
+        try {
+            FxTestSupport.onFxThread(() -> {
+                scene.getRoot().applyCss();
+                scene.getRoot().layout();
+                ((ToggleButton) scene.lookup("#work-mode-narration")).fire();
+                ((TextField) scene.lookup("#work-mode-prompt")).setText("Add 12 and 3");
+                ((Button) scene.lookup("#work-mode-submit")).fire();
+                return null;
+            });
+            assertTrue(firstSpeaking.await(3, TimeUnit.SECONDS));
+            Thread.sleep(450);
+            assertNull(FxTestSupport.onFxThread(() -> scene.lookup("#work-mode-line-2")));
+            releaseFirst.countDown();
+            FxTestSupport.await(() -> spoken.size() == 4);
+            assertEquals(List.of("Store the first number.", "Store the second number.",
+                    "Add the two numbers.", "The result is 15."), spoken);
+        } finally {
+            releaseFirst.countDown();
             FxTestSupport.onFxThread(() -> {
                 ((WorkModePage) scene.getRoot()).close();
                 return null;

@@ -106,6 +106,11 @@ The Linux release includes eSpeak NG. Open a Work Mode thought bubble and
 click **Read aloud** to hear its explanation. **Stop reading**, closing the
 bubble, or leaving Work Mode stops playback.
 
+Turn on **Speak explanations** to hear each explanation as its code line
+appears. Sylph speaks one sentence at a time and waits before showing the
+next line. Incoming code can keep buffering. Pausing stops the current
+speech. Resuming speaks explanations for newly revealed lines.
+
 When running a source checkout or using a different synthesizer executable,
 set `SYLPH_TTS_EXECUTABLE` to the absolute path of
 [`espeak-ng`](https://github.com/espeak-ng/espeak-ng) before starting Sylph.

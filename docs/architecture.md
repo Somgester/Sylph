@@ -249,6 +249,9 @@ for setup and usage.
   `LocalTextToSpeech`, which runs eSpeak NG to synthesize a WAV for Java Sound.
   Closing the thought bubble, pressing Resume, or leaving Work Mode cancels
   active playback.
+- **Narration.** `WorkModeNarration` reads newly revealed explanations one
+  sentence at a time when enabled. The UI waits before revealing the next
+  line, while the original stream can continue filling the reveal buffer.
 
 The Linux release launcher supplies paths to Whisper CLI, its English model,
 and eSpeak NG from the installed bundle. Environment variables can override
