@@ -20,6 +20,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuButton;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import org.junit.jupiter.api.BeforeAll;
@@ -123,13 +124,19 @@ class WorkModeStreamTest {
             FxTestSupport.onFxThread(() -> {
                 scene.getRoot().applyCss();
                 scene.getRoot().layout();
+                var effort = (MenuButton) scene.lookup("#work-mode-effort");
+                assertEquals("Effort · Medium", effort.getText());
+                effort.getItems().stream().filter(item -> item.getText().equals("High")).findFirst()
+                        .orElseThrow().fire();
+                assertEquals("Effort · High", effort.getText());
                 ((TextField) scene.lookup("#work-mode-prompt")).setText("Add one");
                 ((Button) scene.lookup("#work-mode-submit")).fire();
                 return null;
             });
             FxTestSupport.await(() -> scene.lookup("#work-mode-line-1") != null);
             FxTestSupport.onFxThread(() -> {
-                assertEquals("{\"prompt\":\"Add one\"}", posted.get());
+                assertEquals("Explain key decisions and important edge cases.\n\nAdd one",
+                        JsonParser.parseString(posted.get()).getAsJsonObject().get("prompt").getAsString());
                 ((Button) scene.lookup("#work-mode-line-1")).fire();
                 assertEquals("Resume", ((ToggleButton) scene.lookup("#work-mode-pause")).getText());
                 var question = (TextField) scene.lookup("#work-mode-question");

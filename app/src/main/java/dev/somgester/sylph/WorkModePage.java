@@ -16,9 +16,12 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -29,6 +32,24 @@ import javafx.util.Duration;
 
 final class WorkModePage extends BorderPane implements AutoCloseable {
 
+    private enum Effort {
+        LOW("Low", "Keep the solution and explanations brief."),
+        MEDIUM("Medium", ""),
+        HIGH("High", "Explain key decisions and important edge cases."),
+        MAX("Max", "Consider alternatives and explain trade-offs and verification."),
+        X_HIGH("X-High", "Review failure cases, compatibility, and how to verify the solution."),
+        X_MAX("X-Max", "Evaluate alternatives, failure cases, and verification before choosing an approach.");
+
+        private final String label;
+
+        private final String guidance;
+
+        Effort(String label, String guidance) {
+            this.label = label;
+            this.guidance = guidance;
+        }
+    }
+
     private static final PseudoClass EXPLAINING = PseudoClass.getPseudoClass("explaining");
 
     private final VBox lines = new VBox(4);
@@ -36,6 +57,8 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
     private static final String PROMPT_HINT = "Offline preview. Try “Add 12 and 3”, then select a line to explain it.";
 
     private final String endpoint;
+
+    private final WorkModeStream configuredStream;
 
     private final WorkModeCredentials credentials;
 
@@ -59,12 +82,15 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
 
     private boolean receiving;
 
+    private Effort effort = Effort.MEDIUM;
+
     WorkModePage(Runnable onBack, String endpoint) {
         this(onBack, endpoint, new WorkModeCredentials());
     }
 
     WorkModePage(Runnable onBack, String endpoint, WorkModeCredentials credentials) {
         this.endpoint = endpoint;
+        configuredStream = parseEndpoint(endpoint);
         this.credentials = credentials;
         setId("work-mode-page");
         setPadding(new Insets(16));
@@ -106,9 +132,30 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
         prompt.setOnAction(event -> submit.fire());
         HBox.setHgrow(prompt, Priority.ALWAYS);
         HBox controls = new HBox(8, prompt, submit, play, pause);
+        if (configuredStream != null && !configuredStream.isLocalDemo()) {
+            controls.getChildren().add(1, effortMenu());
+        }
         controls.setAlignment(Pos.CENTER_LEFT);
         setBottom(controls);
         timer.setCycleCount(Timeline.INDEFINITE);
+    }
+
+    private MenuButton effortMenu() {
+        var menu = new MenuButton("Effort · Medium");
+        menu.setId("work-mode-effort");
+        var group = new ToggleGroup();
+        for (Effort option : Effort.values()) {
+            var item = new RadioMenuItem(option.label);
+            item.setToggleGroup(group);
+            item.setSelected(option == effort);
+            item.setOnAction(event -> {
+                item.setSelected(true);
+                effort = option;
+                menu.setText("Effort · " + option.label);
+            });
+            menu.getItems().add(item);
+        }
+        return menu;
     }
 
     private void submitPrompt(String prompt) {
@@ -135,12 +182,23 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
         timer.playFromStart();
     }
 
-    private void startStream(String prompt) {
-        WorkModeStream stream;
+    private static WorkModeStream parseEndpoint(String endpoint) {
         try {
-            stream = new WorkModeStream(URI.create(endpoint.strip()));
+            return endpoint == null || endpoint.isBlank() ? null : new WorkModeStream(URI.create(endpoint.strip()));
         } catch (IllegalArgumentException invalid) {
+            return null;
+        }
+    }
+
+    private void startStream(String prompt) {
+        WorkModeStream stream = configuredStream;
+        if (stream == null) {
             hint.setText("Set SYLPH_WORK_MODE_URL to an HTTPS or loopback HTTP endpoint.");
+            return;
+        }
+        String requestPrompt = effort.guidance.isEmpty() ? prompt : effort.guidance + "\n\n" + prompt;
+        if (requestPrompt.length() > 4000) {
+            hint.setText("Shorten the prompt or choose Medium effort to fit the 4,000 character limit.");
             return;
         }
         var provider = stream.localProvider();
@@ -152,7 +210,7 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
         hint.setText("Waiting for the Work Mode server…");
         request = Thread.startVirtualThread(() -> {
             try {
-                stream.read(prompt, key, line -> Platform.runLater(() -> {
+                stream.read(requestPrompt, key, line -> Platform.runLater(() -> {
                     if (reveal == response) {
                         hint.setText("Receiving code. Select a revealed line to explain it.");
                         response.receive(line.code(), line.explanation());
