@@ -63,6 +63,34 @@ class WorkModeVoiceInputTest {
     }
 
     @Test
+    void startupRecordingRequiresSpeechBeforeEndingOnSilence() {
+        var detector = new StartupSpeechEnd();
+        byte[] quiet = new byte[640];
+        byte[] voice = new byte[640];
+        for (int index = 1; index < voice.length; index += 2) {
+            voice[index] = 4;
+        }
+        for (int index = 0; index < 70; index++) {
+            detector.accept(quiet, quiet.length);
+        }
+        assertFalse(detector.heardSpeech());
+        assertFalse(detector.finished());
+        detector.accept(voice, voice.length);
+        detector.accept(quiet, quiet.length);
+        assertFalse(detector.heardSpeech());
+        for (int index = 0; index < 4; index++) {
+            detector.accept(voice, voice.length);
+        }
+        assertTrue(detector.heardSpeech());
+        for (int index = 0; index < 59; index++) {
+            detector.accept(quiet, quiet.length);
+        }
+        assertFalse(detector.finished());
+        detector.accept(quiet, quiet.length);
+        assertTrue(detector.finished());
+    }
+
+    @Test
     @EnabledOnOs({OS.LINUX, OS.MAC})
     void passesWaveAudioToTheLocalExecutableAndCleansUp() throws Exception {
         Path model = Files.createFile(directory.resolve("model with spaces.bin"));

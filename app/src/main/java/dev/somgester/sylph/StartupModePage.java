@@ -3,6 +3,7 @@ package dev.somgester.sylph;
 import java.io.IOException;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import javafx.animation.PauseTransition;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -12,6 +13,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.util.Duration;
 
 final class StartupModePage extends StackPane implements AutoCloseable {
 
@@ -26,6 +28,8 @@ final class StartupModePage extends StackPane implements AutoCloseable {
     private final Button stopGreeting = new Button("Stop greeting");
 
     private final WorkModeVoiceInput voice;
+
+    private final PauseTransition afterGreeting = new PauseTransition(Duration.millis(220));
 
     private Task<Void> greeting;
 
@@ -60,10 +64,14 @@ final class StartupModePage extends StackPane implements AutoCloseable {
             audio.visibleProperty().bind(stopGreeting.visibleProperty());
         } else {
             detail.setText("Choose a mode, or use Talk and say “manual mode” or “Work Mode”.");
-            voice = new WorkModeVoiceInput(speech, this::cancelGreeting, detail::setText,
+            voice = new WorkModeVoiceInput(speech, () -> {
+                cancelGreeting();
+                detail.setText("Listening. Say “manual mode” or “Work Mode”.");
+            }, detail::setText,
                     transcript -> chooseFromSpeech(transcript, manual, work, detail));
             voice.setId("startup-voice");
             audio.getChildren().addFirst(voice);
+            afterGreeting.setOnFinished(event -> voice.fire());
         }
         audio.managedProperty().bind(audio.visibleProperty());
         card.getChildren().add(audio);
@@ -102,7 +110,12 @@ final class StartupModePage extends StackPane implements AutoCloseable {
             }
         };
         greeting = task;
-        task.setOnSucceeded(event -> finishGreeting());
+        task.setOnSucceeded(event -> {
+            finishGreeting();
+            if (this.voice != null) {
+                afterGreeting.playFromStart();
+            }
+        });
         task.setOnFailed(event -> finishGreeting());
         Thread.ofVirtual().name("sylph-startup-greeting").start(task);
     }
@@ -121,6 +134,7 @@ final class StartupModePage extends StackPane implements AutoCloseable {
     }
 
     private void cancelGreeting() {
+        afterGreeting.stop();
         if (greeting != null) {
             greeting.setOnSucceeded(null);
             greeting.setOnFailed(null);

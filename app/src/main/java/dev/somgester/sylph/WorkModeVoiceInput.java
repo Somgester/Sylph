@@ -47,6 +47,7 @@ final class WorkModeVoiceInput extends Button implements AutoCloseable {
                         setDisable(true);
                         setText("Transcribing…");
                         setAccessibleText("Transcribing voice input");
+                        status.accept("Transcribing…");
                     }
                 }));
             }

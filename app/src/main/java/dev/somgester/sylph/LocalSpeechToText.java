@@ -15,11 +15,13 @@ import javax.sound.sampled.LineUnavailableException;
 
 final class LocalSpeechToText {
 
-    private static final int SAMPLE_RATE = 16_000;
+    static final int SAMPLE_RATE = 16_000;
 
     private static final int RECORDING_SECONDS = 30;
 
-    private static final int MAX_AUDIO_BYTES = SAMPLE_RATE * 2 * RECORDING_SECONDS;
+    private static final int STARTUP_RECORDING_SECONDS = 15;
+
+    private static final int STARTUP_SILENCE_SECONDS = 7;
 
     private static final int MAX_TRANSCRIPT_BYTES = 16_384;
 
@@ -35,6 +37,10 @@ final class LocalSpeechToText {
     }
 
     static WorkModeVoiceInput.Speech configured() {
+        return configured(false);
+    }
+
+    static WorkModeVoiceInput.Speech configured(boolean stopAfterSpeech) {
         String executable = System.getenv("SYLPH_STT_EXECUTABLE");
         String model = System.getenv("SYLPH_STT_MODEL");
         if (executable == null && model == null) {
@@ -45,19 +51,21 @@ final class LocalSpeechToText {
                 throw new IOException("Set both SYLPH_STT_EXECUTABLE and SYLPH_STT_MODEL.");
             }
             try {
-                return new LocalSpeechToText(Path.of(executable), Path.of(model)).capture(stop, processing);
+                return new LocalSpeechToText(Path.of(executable), Path.of(model))
+                        .capture(stop, processing, stopAfterSpeech);
             } catch (java.nio.file.InvalidPathException invalid) {
                 throw new IOException("Check the configured Whisper executable and model paths.", invalid);
             }
         };
     }
 
-    private String capture(BooleanSupplier stop, Runnable processing) throws IOException, InterruptedException {
+    private String capture(BooleanSupplier stop, Runnable processing, boolean stopAfterSpeech)
+            throws IOException, InterruptedException {
         if (!executable.isAbsolute() || !Files.isRegularFile(executable) || !Files.isExecutable(executable)
                 || !model.isAbsolute() || !Files.isRegularFile(model) || !Files.isReadable(model)) {
             throw new IOException("Set absolute paths to an executable Whisper CLI and a readable model file.");
         }
-        byte[] audio = record(stop);
+        byte[] audio = record(stop, stopAfterSpeech);
         if (audio.length == 0) {
             return "";
         }
@@ -65,23 +73,37 @@ final class LocalSpeechToText {
         return transcribe(audio);
     }
 
-    private static byte[] record(BooleanSupplier stop) throws IOException, InterruptedException {
+    private static byte[] record(BooleanSupplier stop, boolean stopAfterSpeech)
+            throws IOException, InterruptedException {
         if (stop.getAsBoolean()) {
             return new byte[0];
         }
         var data = new ByteArrayOutputStream();
         byte[] buffer = new byte[4096];
+        var speech = stopAfterSpeech ? new StartupSpeechEnd() : null;
+        int seconds = stopAfterSpeech ? STARTUP_RECORDING_SECONDS : RECORDING_SECONDS;
+        int maxBytes = SAMPLE_RATE * FORMAT.getFrameSize() * seconds;
         try (var microphone = AudioSystem.getTargetDataLine(FORMAT)) {
             microphone.open(FORMAT);
             microphone.start();
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(RECORDING_SECONDS);
-            while (!stop.getAsBoolean() && System.nanoTime() < deadline && data.size() < MAX_AUDIO_BYTES) {
-                int count = Math.min(Math.min(buffer.length, microphone.available()), MAX_AUDIO_BYTES - data.size());
+            long started = System.nanoTime();
+            long deadline = started + TimeUnit.SECONDS.toNanos(seconds);
+            long silenceDeadline = started + TimeUnit.SECONDS.toNanos(STARTUP_SILENCE_SECONDS);
+            while (!stop.getAsBoolean() && System.nanoTime() < deadline && data.size() < maxBytes) {
+                if (speech != null && (speech.finished()
+                        || !speech.heardSpeech() && System.nanoTime() >= silenceDeadline)) {
+                    break;
+                }
+                int count = Math.min(Math.min(buffer.length, microphone.available()), maxBytes - data.size());
                 count -= count % FORMAT.getFrameSize();
                 if (count == 0) {
                     Thread.sleep(20);
                 } else {
-                    data.write(buffer, 0, microphone.read(buffer, 0, count));
+                    int read = microphone.read(buffer, 0, count);
+                    data.write(buffer, 0, read);
+                    if (speech != null) {
+                        speech.accept(buffer, read);
+                    }
                 }
                 if (Thread.interrupted()) {
                     throw new InterruptedException();
@@ -90,7 +112,7 @@ final class LocalSpeechToText {
         } catch (IllegalArgumentException | LineUnavailableException | SecurityException unavailable) {
             throw new IOException("Could not open a microphone for voice input.", unavailable);
         }
-        return data.toByteArray();
+        return speech != null && !speech.heardSpeech() ? new byte[0] : data.toByteArray();
     }
 
     String transcribe(byte[] audio) throws IOException, InterruptedException {

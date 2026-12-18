@@ -161,6 +161,29 @@ class EditorAppTest {
     }
 
     @Test
+    void startupListensAutomaticallyAfterTheGreeting() throws Exception {
+        var selected = new AtomicReference<>("");
+        var greetingFinished = new CountDownLatch(1);
+        var page = onFxThread(() -> {
+            var startup = new StartupModePage(() -> selected.set("manual"), () -> selected.set("work"),
+                    (stop, processing) -> {
+                        assertEquals(0, greetingFinished.getCount());
+                        return "Take me to Work Mode.";
+                    });
+            startup.playGreeting(text -> greetingFinished.countDown());
+            return startup;
+        });
+        try {
+            FxTestSupport.await(() -> selected.get().equals("work"));
+        } finally {
+            onFxThread(() -> {
+                page.close();
+                return null;
+            });
+        }
+    }
+
+    @Test
     void applyThemeUsesDarkStylesheetWhenRequested() throws Exception {
         EditorApp app = new EditorApp();
         String stylesheet = onFxThread(() -> {
