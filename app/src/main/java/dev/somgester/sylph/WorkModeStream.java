@@ -42,6 +42,27 @@ final class WorkModeStream {
         read(prompt, null, receive);
     }
 
+    boolean isLocalDemo() {
+        return "http".equals(endpoint.getScheme()) && "127.0.0.1".equals(endpoint.getHost())
+                && "/work".equals(endpoint.getRawPath());
+    }
+
+    String answer(String prompt, WorkModeCredentials.Entry credentials) throws IOException {
+        var answer = new StringBuilder();
+        read(prompt, credentials, line -> line.explanation().filter(text -> !text.isBlank()).ifPresent(text -> {
+            if (answer.length() < MAX_EVENT_LENGTH) {
+                if (!answer.isEmpty()) {
+                    answer.append('\n');
+                }
+                answer.append(text, 0, Math.min(text.length(), MAX_EVENT_LENGTH - answer.length()));
+            }
+        }));
+        if (answer.isEmpty()) {
+            throw new IOException("Work Mode server returned no explanation.");
+        }
+        return answer.toString();
+    }
+
     WorkModeCredentials.Provider localProvider() {
         if ("http".equals(endpoint.getScheme()) && "127.0.0.1".equals(endpoint.getHost())) {
             for (var provider : WorkModeCredentials.Provider.values()) {

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -13,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import javafx.scene.Scene;
@@ -84,15 +86,25 @@ class WorkModeStreamTest {
     }
 
     @Test
-    void revealsFirstLineBeforeStreamEndsAndBuffersWithThoughtCloudOpen() throws Exception {
+    void answersFollowUpWhileTheMainStreamIsStillOpenAndPlaybackIsPaused() throws Exception {
         var posted = new AtomicReference<String>();
+        var followUp = new AtomicReference<String>();
         CountDownLatch sendRest = new CountDownLatch(1);
         HttpServer server = server();
-        server.createContext("/work", exchange -> {
+        var workers = Executors.newVirtualThreadPerTaskExecutor();
+        server.setExecutor(workers);
+        server.createContext("/work/fixture", exchange -> {
             try (exchange) {
-                posted.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                String prompt = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
                 exchange.sendResponseHeaders(200, 0);
                 var body = exchange.getResponseBody();
+                if (prompt.contains("What does this line do?")) {
+                    followUp.set(prompt);
+                    String reply = line(1, "").replace("Example", "It initializes result to three.");
+                    body.write((reply + "{\"type\":\"done\"}\n").getBytes(StandardCharsets.UTF_8));
+                    return;
+                }
+                posted.set(prompt);
                 body.write(line(1, "int result = 3;").getBytes(StandardCharsets.UTF_8));
                 body.flush();
                 try {
@@ -106,7 +118,7 @@ class WorkModeStreamTest {
         });
         server.start();
         Scene scene = FxTestSupport.onFxThread(() -> new Scene(
-                new WorkModePage(() -> { }, endpoint(server).toString()), 650, 450));
+                new WorkModePage(() -> { }, endpoint(server) + "/fixture"), 650, 450));
         try {
             FxTestSupport.onFxThread(() -> {
                 scene.getRoot().applyCss();
@@ -123,14 +135,19 @@ class WorkModeStreamTest {
                 var question = (TextField) scene.lookup("#work-mode-question");
                 question.setText("What does this line do?");
                 ((Button) scene.lookup("#work-mode-ask")).fire();
-                assertEquals("Example", ((Label) scene.lookup("#work-mode-answer")).getText());
                 return null;
             });
+            FxTestSupport.await(() -> "It initializes result to three."
+                    .equals(((Label) scene.lookup("#work-mode-answer")).getText()));
+            String prompt = JsonParser.parseString(followUp.get()).getAsJsonObject().get("prompt").getAsString();
+            var context = JsonParser.parseString(prompt.substring(prompt.indexOf('{'))).getAsJsonObject();
+            assertEquals("int result = 3;", context.get("code").getAsString());
+            assertEquals("What does this line do?", context.get("question").getAsString());
             sendRest.countDown();
             FxTestSupport.await(() -> "Response received.".equals(((Label) scene.lookup(".work-mode-hint")).getText()));
             FxTestSupport.onFxThread(() -> {
                 assertNull(scene.lookup("#work-mode-line-2"));
-                assertEquals("Example", ((Label) scene.lookup("#work-mode-answer")).getText());
+                assertEquals("It initializes result to three.", ((Label) scene.lookup("#work-mode-answer")).getText());
                 ((ToggleButton) scene.lookup("#work-mode-pause")).fire();
                 return null;
             });
@@ -147,6 +164,7 @@ class WorkModeStreamTest {
                 return null;
             });
             server.stop(0);
+            workers.close();
         }
     }
 

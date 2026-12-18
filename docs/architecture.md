@@ -224,8 +224,9 @@ See [authentication](authentication.md) for setup and callback details.
 
 `WorkModePage` plays local examples or receives line-by-line events from a
 configured endpoint on a background thread. `WorkModeReveal` buffers lines
-while playback is paused. Follow-up answers use the local `WorkModeExamples`
-helper. `PlanModePage` drafts an editable plan from a goal and optional success
+while playback is paused. Follow-ups for provider responses use a separate
+request to the same endpoint. The examples and local demo use
+`WorkModeExamples`. `PlanModePage` drafts an editable plan from a goal and optional success
 criteria using a local template.
 Both pages return to the open editor. See the [editor guide](editor-guide.md)
 for endpoint setup and usage.

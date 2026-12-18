@@ -1,13 +1,16 @@
 package dev.somgester.sylph;
 
+import com.google.gson.Gson;
 import java.io.IOException;
 import java.net.URI;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
+import javafx.concurrent.Task;
 import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -49,6 +52,10 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
     private Iterator<WorkModeExamples.Step> incoming;
 
     private Thread request;
+
+    private WorkModeStream followUpStream;
+
+    private Task<String> followUp;
 
     private boolean receiving;
 
@@ -139,6 +146,7 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
         var provider = stream.localProvider();
         var key = provider == null ? null : credentials.current(provider);
         resetResponse();
+        followUpStream = stream.isLocalDemo() ? null : stream;
         WorkModeReveal response = reveal;
         receiving = true;
         hint.setText("Waiting for the Work Mode server…");
@@ -181,6 +189,7 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
         timer.stop();
         cancelStream();
         dismissExplanation();
+        followUpStream = null;
         lines.getChildren().clear();
         reveal = new WorkModeReveal();
         incoming = List.<WorkModeExamples.Step>of().iterator();
@@ -296,7 +305,7 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
         answer.setWrapText(true);
         answer.visibleProperty().bind(answer.textProperty().isNotEmpty());
         answer.managedProperty().bind(answer.visibleProperty());
-        ask.setOnAction(event -> answer.setText(WorkModeExamples.answer(line, question.getText())));
+        ask.setOnAction(event -> askAbout(line, question.getText().strip(), answer));
         question.setOnAction(event -> ask.fire());
         HBox.setHgrow(question, Priority.ALWAYS);
         VBox form = new VBox(6, new HBox(8, question, ask), answer);
@@ -304,7 +313,56 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
         return form;
     }
 
+    private void askAbout(WorkModeReveal.Line line, String question, Label answer) {
+        cancelFollowUp();
+        WorkModeStream stream = followUpStream;
+        if (stream == null) {
+            answer.setText(WorkModeExamples.answer(line, question));
+            return;
+        }
+        String prompt = """
+                Answer this follow-up about one code line in plain language, with a small example if useful.
+                Put your answer in the explanation field. Use an empty code field. Do not continue generating code.
+
+                """ + new Gson().toJson(Map.of("code", line.code(), "question", question));
+        if (prompt.length() > 4000) {
+            answer.setText("This line and question exceed the server limit. Try a shorter question.");
+            return;
+        }
+        var provider = stream.localProvider();
+        var key = provider == null ? null : credentials.current(provider);
+        answer.setText("Waiting for an answer…");
+        Task<String> task = new Task<>() {
+            @Override
+            protected String call() throws IOException {
+                return stream.answer(prompt, key);
+            }
+        };
+        followUp = task;
+        task.setOnSucceeded(event -> {
+            followUp = null;
+            answer.setText(task.getValue());
+        });
+        task.setOnFailed(event -> {
+            followUp = null;
+            answer.setText(task.getException() instanceof WorkModeStream.CredentialsRequired
+                    ? "Set your " + provider + " key and model in Account settings."
+                    : "Could not get an answer. Try asking again.");
+        });
+        Thread.ofVirtual().name("sylph-work-follow-up").start(task);
+    }
+
+    private void cancelFollowUp() {
+        if (followUp != null) {
+            followUp.setOnSucceeded(null);
+            followUp.setOnFailed(null);
+            followUp.cancel();
+            followUp = null;
+        }
+    }
+
     boolean dismissExplanation() {
+        cancelFollowUp();
         if (openLine == null) {
             return false;
         }
@@ -318,6 +376,7 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
     public void close() {
         timer.stop();
         cancelStream();
+        cancelFollowUp();
         reveal = null;
     }
 }

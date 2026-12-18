@@ -82,6 +82,12 @@ the bubble and play the next line. Choose
 **Back to editor** to return to your open tab. The example runs offline and
 leaves your document edits intact.
 
+For a response from a configured provider, **Ask** sends the selected code
+line and your question as a separate request to the same Work Mode endpoint.
+The answer appears in the bubble while incoming code continues to buffer.
+**Resume** continues the original reveal. **Play example** and the local
+demo at `http://127.0.0.1:8765/work` use local follow-up answers.
+
 ### Work Mode streaming endpoint
 
 Set `SYLPH_WORK_MODE_URL` before launching Sylph to send **Run prompt** to a
