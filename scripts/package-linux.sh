@@ -25,6 +25,7 @@ curl --fail --location --silent --show-error --retry 2 --connect-timeout 15 --ma
 cp -- scripts/setup-herdr-agents.sh scripts/setup-kiro-capture.sh "$herdr_dir/"
 cp -- scripts/install-desktop.sh app/src/main/resources/icons/sylph.path "$stage/sylph/"
 bash scripts/package-voice.sh "$stage/sylph/voice" "$stage/voice-build"
+cp -- scripts/voice-env.sh "$stage/sylph/voice/"
 "$JAVA_HOME/bin/jlink" --add-modules java.se,jdk.unsupported,jdk.crypto.ec,jdk.httpserver,jdk.jsobject,jdk.xml.dom,jdk.zipfs,jdk.charsets,jdk.localedata \
     --strip-debug --no-header-files --no-man-pages --compress=2 --output "$stage/sylph/runtime"
 
@@ -34,9 +35,8 @@ set -euo pipefail
 launcher="$(readlink -f -- "${BASH_SOURCE[0]}")"
 bundle="$(cd -- "$(dirname -- "$launcher")/.." && pwd)"
 export PATH="$bundle/lib/herdr/bin:$PATH"
-export SYLPH_STT_EXECUTABLE="${SYLPH_STT_EXECUTABLE:-$bundle/voice/whisper-cli}"
-export SYLPH_STT_MODEL="${SYLPH_STT_MODEL:-$bundle/voice/ggml-tiny.en-q5_1.bin}"
-export SYLPH_TTS_EXECUTABLE="${SYLPH_TTS_EXECUTABLE:-$bundle/voice/espeak-ng}"
+source "$bundle/voice/voice-env.sh"
+sylph_voice_defaults "$bundle/voice"
 exec "$bundle/runtime/bin/java" \
     --module-path "$bundle/javafx" --add-modules javafx.controls,javafx.web \
     -cp "$bundle/lib/*" dev.somgester.sylph.App "$@"

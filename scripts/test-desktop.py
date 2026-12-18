@@ -87,6 +87,7 @@ class DesktopTest(unittest.TestCase):
 
     def test_run_exports_checkout_for_updates_and_preserves_gradle_arguments(self):
         shutil.copy2(ROOT / "run.sh", self.project / "run.sh")
+        shutil.copy2(ROOT / "scripts/voice-env.sh", self.project / "scripts/voice-env.sh")
         (self.project / "init.sh").write_text(":\n")
         gradle = self.project / "gradlew"
         gradle.write_text(f"#!{sys.executable}\n" + '''
@@ -120,7 +121,11 @@ print(json.dumps({
         files[0].chmod(0o755)
         files[2].chmod(0o755)
         self.assertEqual([str(path) for path in files], launch()["voice"])
-        env[keys[1]] = str(self.directory / "my model.bin")
+        env.update(dict(zip(keys, ("/absolute/path/to/whisper-cli", "/absolute/path/to/model.bin", "espeak-ng"))))
+        self.assertEqual([str(path) for path in files], launch()["voice"])
+        model = self.directory / "my model.bin"
+        model.touch()
+        env[keys[1]] = str(model)
         self.assertEqual([str(files[0]), env[keys[1]], str(files[2])], launch()["voice"])
 
 

@@ -76,7 +76,7 @@ def smoke_install(releases):
             "SYLPH_TTS_EXECUTABLE": voice.resolve() / "espeak-ng",
         }
         for key in voice_defaults:
-            env.pop(key, None)
+            env[key] = str(root / "missing-voice-override")
         audio = root / "sample.wav"
         transcript = root / "sample"
         subprocess.run([voice / "espeak-ng", "--stdin", "-w", audio], input="This is a voice test.",

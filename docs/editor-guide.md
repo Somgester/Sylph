@@ -100,6 +100,8 @@ On Linux, `./run.sh` also uses the voice files from an installed Sylph release.
 To use different files, set `SYLPH_STT_EXECUTABLE` and
 `SYLPH_STT_MODEL` to the absolute paths of your [whisper.cpp](https://github.com/ggml-org/whisper.cpp)
 executable and local model. The same variables can override the release defaults.
+If an override path is unusable, the launchers use the bundled file when
+available.
 
 ### Local read-aloud
 

@@ -8,14 +8,8 @@ source "$SYLPH_SCRIPT_DIR/init.sh"
 if [[ "$OSTYPE" == linux* ]]; then
     sylph_data_dir="${XDG_DATA_HOME:-$HOME/.local/share}"
     [[ "$sylph_data_dir" == /* ]] || sylph_data_dir="$HOME/.local/share"
-    sylph_voice_dir="$sylph_data_dir/sylph/current/voice"
-    if [[ -x "$sylph_voice_dir/whisper-cli" && -r "$sylph_voice_dir/ggml-tiny.en-q5_1.bin" ]]; then
-        export SYLPH_STT_EXECUTABLE="${SYLPH_STT_EXECUTABLE:-$sylph_voice_dir/whisper-cli}"
-        export SYLPH_STT_MODEL="${SYLPH_STT_MODEL:-$sylph_voice_dir/ggml-tiny.en-q5_1.bin}"
-    fi
-    if [[ -x "$sylph_voice_dir/espeak-ng" ]]; then
-        export SYLPH_TTS_EXECUTABLE="${SYLPH_TTS_EXECUTABLE:-$sylph_voice_dir/espeak-ng}"
-    fi
+    source "$SYLPH_SCRIPT_DIR/scripts/voice-env.sh"
+    sylph_voice_defaults "$sylph_data_dir/sylph/current/voice"
 fi
 
 if [[ "$OSTYPE" == linux* && "${SYLPH_SKIP_DESKTOP_INSTALL:-0}" != 1 && -t 0 ]]; then
