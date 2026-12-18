@@ -20,6 +20,14 @@ PROVIDERS = {
     "openai": openai_provider,
 }
 
+EFFORT_GUIDANCE = {
+    "low": "Keep the solution and explanations brief.",
+    "medium": "",
+    "high": "Explain key decisions and important edge cases.",
+    "max": "Consider alternatives and explain trade-offs and verification.",
+    "somgester": "Evaluate alternatives, compatibility, failure cases, and verification before choosing an approach.",
+}
+
 
 def demo_provider(prompt):
     characters = len(prompt)
@@ -62,11 +70,15 @@ def handler_for(provider, *, provider_name="demo"):
                 if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 4000:
                     raise ValueError("Invalid prompt")
                 prompt.encode("utf-8")
+                effort = data.get("effort", "medium")
+                if not isinstance(effort, str) or effort not in EFFORT_GUIDANCE:
+                    raise ValueError("Invalid effort")
             except (ValueError, TimeoutError):
                 self.send_error(400)
                 return
 
             selected = provider
+            prompt = prompt.strip()
             if provider_name != "demo":
                 auth = self.headers.get_all("Authorization") or []
                 models = self.headers.get_all("X-Sylph-Model") or []
@@ -77,12 +89,14 @@ def handler_for(provider, *, provider_name="demo"):
                     self.send_error(400, "Set a provider model in Sylph Account settings")
                     return
                 selected = partial(provider, api_key=auth[0][7:], model=models[0])
+                if guidance := EFFORT_GUIDANCE[effort]:
+                    prompt = f"{guidance}\n\n{prompt}"
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             try:
-                with closing(selected(prompt.strip())) as lines:
+                with closing(selected(prompt)) as lines:
                     for number, (code, explanation) in enumerate(lines, start=1):
                         if number > 500 or not isinstance(code, str) or "\r" in code or "\n" in code:
                             raise ValueError("Invalid provider output")

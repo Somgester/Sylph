@@ -57,6 +57,8 @@ class WorkModeServerTest(unittest.TestCase):
     def test_rejects_invalid_prompts_and_browser_origins(self):
         for body, headers, status in [
             ('{"prompt":" "}', {}, 400),
+            ('{"prompt":"test","effort":[]}', {}, 400),
+            ('{"prompt":"test","effort":"unknown"}', {}, 400),
             ('{"prompt":"\\ud800"}', {}, 400),
             ('{"prompt":"test"}', {"Origin": "https://example.test"}, 403),
             ('{"prompt":"test"}', {"Host": "other.test"}, 403),
@@ -80,13 +82,17 @@ class WorkModeServerTest(unittest.TestCase):
                     headers = {"Content-Type": "application/json", "X-Sylph-Model": "fixture-model"}
                     if key:
                         headers["Authorization"] = f"Bearer {key}"
-                    self.connection.request("POST", f"/work/{name}", '{"prompt":"Java"}', headers)
+                    effort = {"effort": "somgester"} if key == "fixture-second" else {}
+                    self.connection.request("POST", f"/work/{name}", json.dumps({"prompt": "Java", **effort}), headers)
                     with self.connection.getresponse() as response:
                         self.assertEqual(expected, response.status)
                         body = response.read()
                         if key:
                             self.assertNotIn(key.encode(), body)
                             self.assertEqual({"type": "done"}, json.loads(body.splitlines()[-1]))
+                            explanation = json.loads(body.splitlines()[0])["explanation"]
+                            guidance = BACKEND["EFFORT_GUIDANCE"]["somgester"] + "\n\n" if effort else ""
+                            self.assertEqual(f"{guidance}Java / fixture-model", explanation)
                 self.assertEqual(["fixture-first", "fixture-second"], received)
 
 

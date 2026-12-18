@@ -76,6 +76,12 @@ final class WorkModeStream {
 
     void read(String prompt, WorkModeCredentials.Entry credentials, Consumer<WorkModeReveal.Line> receive)
             throws IOException {
+        read(prompt, credentials, null, receive);
+    }
+
+    void read(String prompt, WorkModeCredentials.Entry credentials, String effort,
+            Consumer<WorkModeReveal.Line> receive)
+            throws IOException {
         var provider = localProvider();
         if (credentials != null && provider != credentials.provider()) {
             throw new IllegalArgumentException("Credentials require a matching local Work Mode provider.");
@@ -94,7 +100,8 @@ final class WorkModeStream {
             connection.setRequestProperty("Authorization", "Bearer " + credentials.key());
             connection.setRequestProperty("X-Sylph-Model", credentials.model());
         }
-        byte[] request = JSON.toJson(Map.of("prompt", prompt)).getBytes(StandardCharsets.UTF_8);
+        var payload = effort == null ? Map.of("prompt", prompt) : Map.of("prompt", prompt, "effort", effort);
+        byte[] request = JSON.toJson(payload).getBytes(StandardCharsets.UTF_8);
         connection.setFixedLengthStreamingMode(request.length);
         try {
             try (var body = connection.getOutputStream()) {

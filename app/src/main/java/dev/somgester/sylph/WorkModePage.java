@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import javafx.animation.KeyFrame;
@@ -196,12 +197,14 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
             hint.setText("Set SYLPH_WORK_MODE_URL to an HTTPS or loopback HTTP endpoint.");
             return;
         }
-        String requestPrompt = effort.guidance.isEmpty() ? prompt : effort.guidance + "\n\n" + prompt;
+        var provider = stream.localProvider();
+        String backendEffort = provider == null ? null : effort.name().toLowerCase(Locale.ROOT);
+        String requestPrompt = provider != null || effort.guidance.isEmpty()
+                ? prompt : effort.guidance + "\n\n" + prompt;
         if (requestPrompt.length() > 4000) {
             hint.setText("Shorten the prompt or choose Medium effort to fit the 4,000 character limit.");
             return;
         }
-        var provider = stream.localProvider();
         var key = provider == null ? null : credentials.current(provider);
         resetResponse();
         followUpStream = stream.isLocalDemo() ? null : stream;
@@ -210,7 +213,7 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
         hint.setText("Waiting for the Work Mode server…");
         request = Thread.startVirtualThread(() -> {
             try {
-                stream.read(requestPrompt, key, line -> Platform.runLater(() -> {
+                stream.read(requestPrompt, key, backendEffort, line -> Platform.runLater(() -> {
                     if (reveal == response) {
                         hint.setText("Receiving code. Select a revealed line to explain it.");
                         response.receive(line.code(), line.explanation());

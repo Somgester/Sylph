@@ -63,7 +63,8 @@ class WorkModeStreamTest {
         server.createContext(provider.route(), exchange -> {
             try (exchange) {
                 received.set(List.of(exchange.getRequestHeaders().getFirst("Authorization"),
-                        exchange.getRequestHeaders().getFirst("X-Sylph-Model")));
+                        exchange.getRequestHeaders().getFirst("X-Sylph-Model"),
+                        new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
                 exchange.sendResponseHeaders(200, 0);
                 exchange.getResponseBody().write("{\"type\":\"done\"}\n".getBytes(StandardCharsets.UTF_8));
             }
@@ -71,8 +72,11 @@ class WorkModeStreamTest {
         server.start();
         try {
             var local = new WorkModeStream(endpoint(server).resolve(provider.route()));
-            local.read("prompt", credentials.current(provider), line -> { });
-            assertEquals(List.of("Bearer fixture-key", "fixture-model"), received.get());
+            local.read("prompt", credentials.current(provider), "somgester", line -> { });
+            assertEquals(List.of("Bearer fixture-key", "fixture-model"), received.get().subList(0, 2));
+            var payload = JsonParser.parseString(received.get().get(2)).getAsJsonObject();
+            assertEquals("prompt", payload.get("prompt").getAsString());
+            assertEquals("somgester", payload.get("effort").getAsString());
             var other = provider == WorkModeCredentials.Provider.OPENAI
                     ? WorkModeCredentials.Provider.CLAUDE : WorkModeCredentials.Provider.OPENAI;
             var mismatched = new WorkModeStream(endpoint(server).resolve(other.route()));

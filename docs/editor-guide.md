@@ -94,6 +94,9 @@ For provider-backed prompts, use **Effort** to choose Low, Medium, High, Max,
 or Somgester. Somgester is the highest tier. Medium sends your prompt as
 entered. Other levels add guidance about how much detail to cover.
 The configured model handles every level.
+The bundled loopback provider routes receive the selected tier in an `effort`
+field and add the guidance on the server. Custom endpoints receive it as part
+of the prompt. Restart the local server after updating Sylph to use this field.
 
 Set `SYLPH_WORK_MODE_URL` before launching Sylph to send **Run prompt** to a
 compatible HTTPS or loopback HTTP endpoint. Sylph sends a JSON POST body,
