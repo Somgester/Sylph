@@ -314,7 +314,7 @@ public class EditorApp extends Application {
     }
 
     private void showToolPage(Node page) {
-        closeWorkModePreview();
+        closeToolPage();
         terminals.restoreTerminal();
         toolPageVisible = true;
         if (document != null) {
@@ -326,14 +326,16 @@ public class EditorApp extends Application {
         page.requestFocus();
     }
 
-    private void closeWorkModePreview() {
+    private void closeToolPage() {
         if (root != null && root.getCenter() instanceof WorkModePage preview) {
             preview.close();
+        } else if (root != null && root.getCenter() instanceof PlanModePage plan) {
+            plan.close();
         }
     }
 
     private void showEditor() {
-        closeWorkModePreview();
+        closeToolPage();
         terminals.restoreTerminal();
         toolPageVisible = false;
         root.setLeft(sidebar);
@@ -1238,7 +1240,7 @@ public class EditorApp extends Application {
         if (closeAccount) {
             workModeCredentials.clear();
         }
-        closeWorkModePreview();
+        closeToolPage();
         if (closeAccount && kiroCapture != null) {
             kiroCapture.close();
             try {

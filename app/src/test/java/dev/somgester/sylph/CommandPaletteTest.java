@@ -129,6 +129,36 @@ class CommandPaletteTest {
     }
 
     @Test
+    void planModeAddsMatchingWorkspacePathsToTheDraft() throws Exception {
+        Path nested = Files.createDirectory(directory.resolve("settings"));
+        Path source = Files.writeString(nested.resolve("Shortcuts.java"), "file contents");
+        Files.writeString(nested.resolve("Theme.java"), "unrelated");
+        create();
+        FxTestSupport.onFxThread(() -> {
+            var scene = stage.getScene();
+            app.openFolder(directory, (Sidebar) scene.lookup("#sidebar"), (Label) scene.lookup("#status"));
+            EditorShortcutsTest.press(scene, KeyCode.P, false, true, true);
+            ((TextField) scene.lookup("#plan-mode-goal")).setText("Document keyboard shortcuts");
+            ((TextField) scene.lookup("#plan-mode-source-query")).setText("settings shortcuts");
+            ((Button) scene.lookup("#plan-mode-draft")).fire();
+            return null;
+        });
+        var scene = stage.getScene();
+        FxTestSupport.await(() -> ((TextArea) scene.lookup("#plan-mode-output")).isEditable());
+        FxTestSupport.onFxThread(() -> {
+            var plan = (TextArea) scene.lookup("#plan-mode-output");
+            assertTrue(plan.getText().contains("## Workspace paths to review\n- " + directory.relativize(source)));
+            assertFalse(plan.getText().contains("Theme.java"));
+            assertFalse(plan.getText().contains("file contents"));
+            ((TextField) scene.lookup("#plan-mode-source-query")).setText("unmatched");
+            ((Button) scene.lookup("#plan-mode-draft")).fire();
+            return null;
+        });
+        FxTestSupport.await(() -> ((TextArea) scene.lookup("#plan-mode-output")).getText()
+                .contains("No matching paths found."));
+    }
+
+    @Test
     void workModePromptRevealsInputSpecificCodeAndExplanation() throws Exception {
         create();
         FxTestSupport.onFxThread(() -> {

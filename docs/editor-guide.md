@@ -141,6 +141,11 @@ The demo uses `/work` and requires no key.
 
 Open **Plan Mode Preview** from the command palette or press Mod+Alt+P.
 Enter a feature goal and optional success criteria, then select **Draft plan**.
+With a workspace open, enter terms in **Workspace file search** to add up to
+eight matching paths to the draft. For example, search for `settings shortcut`
+to find paths that contain both terms. Sylph searches paths on your machine
+without reading file contents. Review the matches before using them as sources.
+
 The offline template gives you space to check feasibility, plan the work, and
 record how you will verify it. Edit the draft in place and select **Copy plan**
 to keep it before returning to the editor.
