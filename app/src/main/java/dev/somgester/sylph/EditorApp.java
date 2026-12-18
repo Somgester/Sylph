@@ -152,6 +152,9 @@ public class EditorApp extends Application {
                 new LanguageServerSettings(LanguageServerSettings.preferencesStore()));
         openStartup(getParameters().getRaw());
         primaryStage.show();
+        if (root.getCenter() instanceof StartupModePage startup) {
+            startup.playGreeting(LocalTextToSpeech.configured());
+        }
         String updateRoot = System.getenv("SYLPH_UPDATE_ROOT");
         if (updateRoot != null && !updateRoot.isBlank()) {
             localUpdates = new LocalUpdateMonitor(Path.of(updateRoot),
@@ -337,6 +340,8 @@ public class EditorApp extends Application {
             preview.close();
         } else if (root != null && root.getCenter() instanceof PlanModePage plan) {
             plan.close();
+        } else if (root != null && root.getCenter() instanceof StartupModePage startup) {
+            startup.close();
         }
     }
 

@@ -74,6 +74,9 @@ open the editor or **Work Mode** to open the prompt view. Press Enter to choose
 Manual editing or Esc to dismiss the choice. Start with `sylph .` to open the
 current workspace directly.
 
+With local text-to-speech configured, Sylph reads the startup greeting once.
+Choose a mode or select **Stop greeting** to stop playback.
+
 Open **Work Mode Preview** from the command palette. Enter `Add 12 and 3` and
 select **Run prompt**, or select **Play example** for a multiplication example.
 The offline prompt preview accepts two whole numbers of up to nine digits each.

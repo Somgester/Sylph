@@ -13,6 +13,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import javafx.application.Platform;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
@@ -88,6 +89,47 @@ class EditorAppTest {
             }
             return null;
         });
+    }
+
+    @Test
+    void choosingAStartupModeStopsTheSpokenGreeting() throws Exception {
+        var greeting = new AtomicReference<String>();
+        var speaking = new CountDownLatch(1);
+        var cancelled = new CountDownLatch(1);
+        var app = new EditorApp();
+        Scene scene = onFxThread(() -> {
+            var settings = new AppSettings(new AppSettingsTest.MemoryStore(new AppSettings.Values(false, false, 2)));
+            var startupScene = app.createScene(new Stage(), settings);
+            app.openStartup(List.of());
+            var startup = (StartupModePage) startupScene.lookup("#startup-mode-page");
+            startup.playGreeting(text -> {
+                greeting.set(text);
+                speaking.countDown();
+                try {
+                    Thread.sleep(5000);
+                } catch (InterruptedException interrupted) {
+                    cancelled.countDown();
+                    throw interrupted;
+                }
+            });
+            return startupScene;
+        });
+        try {
+            assertTrue(speaking.await(3, TimeUnit.SECONDS));
+            assertTrue(greeting.get().contains("Welcome to Sylph."));
+            onFxThread(() -> {
+                assertTrue(scene.lookup("#startup-stop-greeting").isVisible());
+                ((Button) scene.lookup("#startup-manual")).fire();
+                assertNull(scene.lookup("#startup-mode-page"));
+                return null;
+            });
+            assertTrue(cancelled.await(3, TimeUnit.SECONDS));
+        } finally {
+            onFxThread(() -> {
+                app.closeResources();
+                return null;
+            });
+        }
     }
 
     @Test
