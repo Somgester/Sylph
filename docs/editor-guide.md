@@ -98,6 +98,14 @@ Recording stops after 30 seconds if you leave it running. Sylph transcribes
 the audio locally and adds the text to your prompt for review. Click
 **Run prompt** when you are ready to submit it.
 
+### Local read-aloud
+
+Install [eSpeak NG](https://github.com/espeak-ng/espeak-ng) and set
+`SYLPH_TTS_EXECUTABLE` to the absolute path of `espeak-ng` before starting
+Sylph. Open a Work Mode thought bubble and click **Read aloud** to hear its
+explanation. **Stop reading**, closing the bubble, or leaving Work Mode stops
+playback.
+
 ### Work Mode streaming endpoint
 
 For provider-backed prompts, use **Effort** to choose Low, Medium, High, Max,

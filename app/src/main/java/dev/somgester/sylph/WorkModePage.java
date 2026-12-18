@@ -68,6 +68,10 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
 
     private final WorkModeVoiceInput voice;
 
+    private final WorkModeSpeechPlayback.Voice localSpeaker;
+
+    private WorkModeSpeechPlayback playback;
+
     private final Label hint = new Label(PROMPT_HINT);
 
     private VBox openLine;
@@ -99,9 +103,15 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
     }
 
     WorkModePage(Runnable onBack, String endpoint, WorkModeCredentials credentials, WorkModeVoiceInput.Speech speech) {
+        this(onBack, endpoint, credentials, speech, LocalTextToSpeech.configured());
+    }
+
+    WorkModePage(Runnable onBack, String endpoint, WorkModeCredentials credentials,
+            WorkModeVoiceInput.Speech speech, WorkModeSpeechPlayback.Voice speaker) {
         this.endpoint = endpoint;
         configuredStream = parseEndpoint(endpoint);
         this.credentials = credentials;
+        localSpeaker = speaker;
         setId("work-mode-page");
         setPadding(new Insets(16));
         Label title = new Label("Work Mode Preview");
@@ -365,6 +375,10 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
         dot.getStyleClass().add("work-mode-bubble-dot");
         VBox annotation = new VBox(3, smallDot, dot, bubble);
         annotation.setId("work-mode-annotation");
+        if (localSpeaker != null && !explanation.getText().isBlank()) {
+            playback = new WorkModeSpeechPlayback(explanation.getText(), localSpeaker);
+            annotation.getChildren().add(playback);
+        }
         annotation.getChildren().add(questionForm(line));
         openLine.getChildren().add(annotation);
     }
@@ -446,6 +460,10 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
 
     boolean dismissExplanation() {
         cancelFollowUp();
+        if (playback != null) {
+            playback.close();
+            playback = null;
+        }
         if (openLine == null) {
             return false;
         }
@@ -462,7 +480,7 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
             voice.close();
         }
         cancelStream();
-        cancelFollowUp();
+        dismissExplanation();
         reveal = null;
     }
 }
