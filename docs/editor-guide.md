@@ -91,8 +91,9 @@ demo at `http://127.0.0.1:8765/work` use local follow-up answers.
 ### Work Mode streaming endpoint
 
 For provider-backed prompts, use **Effort** to choose Low, Medium, High, Max,
-X-High, or X-Max. Medium sends your prompt as entered. Other levels add guidance
-about how much detail to cover. The configured model handles every level.
+or Somgester. Somgester is the highest tier. Medium sends your prompt as
+entered. Other levels add guidance about how much detail to cover.
+The configured model handles every level.
 
 Set `SYLPH_WORK_MODE_URL` before launching Sylph to send **Run prompt** to a
 compatible HTTPS or loopback HTTP endpoint. Sylph sends a JSON POST body,

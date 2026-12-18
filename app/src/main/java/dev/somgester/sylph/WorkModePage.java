@@ -37,8 +37,8 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
         MEDIUM("Medium", ""),
         HIGH("High", "Explain key decisions and important edge cases."),
         MAX("Max", "Consider alternatives and explain trade-offs and verification."),
-        X_HIGH("X-High", "Review failure cases, compatibility, and how to verify the solution."),
-        X_MAX("X-Max", "Evaluate alternatives, failure cases, and verification before choosing an approach.");
+        SOMGESTER("Somgester",
+                "Evaluate alternatives, compatibility, failure cases, and verification before choosing an approach.");
 
         private final String label;
 
