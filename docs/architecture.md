@@ -225,11 +225,30 @@ See [authentication](authentication.md) for setup and callback details.
 `WorkModePage` plays local examples or receives line-by-line events from a
 configured endpoint on a background thread. `WorkModeReveal` buffers lines
 while playback is paused. Follow-ups for provider responses use a separate
-request to the same endpoint. The examples and local demo use
-`WorkModeExamples`. `PlanModePage` drafts an editable plan from a goal and optional success
-criteria using a local template.
+request to the same endpoint. The examples and local demo use `WorkModeExamples`.
+The loopback Python backend applies effort guidance and optional per-tier model
+overrides. It can require a local access token, limits concurrent responses,
+and can log response metadata.
+
+`PlanModePage` drafts an editable plan from the goal, success criteria, chosen
+references, and feasibility notes. `PlanModeSources` searches workspace paths
+locally. Its Wikipedia tab sends the terms entered in that tab to English
+Wikipedia. `PlanModeFeasibility` guides the user through evidence, blockers,
+and open questions offline.
+
 Both pages return to the open editor. See the [editor guide](editor-guide.md)
-for endpoint setup and usage.
+for setup and usage.
+
+### Local voice
+
+- **Input.** `WorkModeVoiceInput` starts a worker that captures microphone audio
+  through Java Sound. `LocalSpeechToText` runs the configured Whisper CLI on a
+  temporary WAV file. The transcript returns to the prompt for review before
+  submission. The worker cleans up its temporary audio and transcript files.
+- **Output.** `WorkModeSpeechPlayback` passes the selected explanation to
+  `LocalTextToSpeech`, which runs the configured eSpeak NG executable.
+  Closing the thought bubble, pressing Resume, or leaving Work Mode cancels
+  active playback.
 
 ## Thread boundaries and disposal
 

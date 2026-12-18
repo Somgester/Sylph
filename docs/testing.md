@@ -51,6 +51,18 @@ It verifies the shared mark and application identity, unchanged-file preservatio
 and exact launcher execution with reserved filename characters when GIO is available. It opens no
 editor windows. `AppIconTest` covers logo scaling and window-icon bounds through headless JavaFX.
 
+The [release smoke test](getting-started.md#install-from-a-github-release) installs
+the packaged archive in a temporary home, verifies the launcher and desktop entry,
+checks the bundled Java and Herdr binaries, and starts Sylph on a virtual display.
+
+For Work Mode voice, run `./test.sh --tests '*WorkMode*'`. Fixtures check
+transcript insertion, temporary audio cleanup, text sent to the synthesizer,
+and playback cancellation. A live check still needs a microphone, the configured
+Whisper executable and model, eSpeak NG, and working audio output. Follow the
+[voice setup](editor-guide.md#local-voice-input), then confirm that the transcript
+appears before submission. Open a thought bubble and check that **Read aloud**
+and **Stop reading** work on your speakers.
+
 Generated HTML results are in `app/build/reports/tests/test/index.html`; XML results are under `app/build/test-results/test/`. Checkstyle reports are under `app/build/reports/checkstyle/`. These are generated output, not files to edit or commit.
 
 Terminal checks exercise real Unix PTY input/output, working directories, Unicode/ANSI output, resizing, Ctrl+C, child cleanup, startup/close races, and headless terminal tabs, duplication, clipboard/menu routing without document edits or autosaves, focus changes during startup, theme changes, sustained output, and reload. Test shells bypass personal shell startup files. Linux evidence does not verify Windows/macOS desktop behavior.
