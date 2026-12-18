@@ -129,33 +129,60 @@ class CommandPaletteTest {
     }
 
     @Test
-    void planModeAddsMatchingWorkspacePathsToTheDraft() throws Exception {
-        Path nested = Files.createDirectory(directory.resolve("settings"));
-        Path source = Files.writeString(nested.resolve("Shortcuts.java"), "file contents");
-        Files.writeString(nested.resolve("Theme.java"), "unrelated");
+    void planModeDraftUsesOnlyTheSourcesTheUserAdds() throws Exception {
+        Path settings = Files.createDirectory(directory.resolve("settings"));
+        Path docs = Files.createDirectory(directory.resolve("docs"));
+        Path source = Files.writeString(settings.resolve("Shortcuts.md"), "file contents");
+        Path other = Files.writeString(docs.resolve("Shortcuts.md"), "other file contents");
+        String url = "https://example.com/shortcuts";
         create();
+        var scene = stage.getScene();
         FxTestSupport.onFxThread(() -> {
-            var scene = stage.getScene();
             app.openFolder(directory, (Sidebar) scene.lookup("#sidebar"), (Label) scene.lookup("#status"));
             EditorShortcutsTest.press(scene, KeyCode.P, false, true, true);
             ((TextField) scene.lookup("#plan-mode-goal")).setText("Document keyboard shortcuts");
-            ((TextField) scene.lookup("#plan-mode-source-query")).setText("settings shortcuts");
-            ((Button) scene.lookup("#plan-mode-draft")).fire();
+            ((ToggleButton) scene.lookup("#plan-mode-show-sources")).fire();
+            ((TextField) scene.lookup("#plan-mode-source-query")).setText("shortcuts");
+            ((Button) scene.lookup("#plan-mode-find-sources")).fire();
             return null;
         });
-        var scene = stage.getScene();
-        FxTestSupport.await(() -> ((TextArea) scene.lookup("#plan-mode-output")).isEditable());
+        FxTestSupport.await(() -> ((ListView<?>) scene.lookup("#plan-mode-source-matches")).getItems().size() == 2);
         FxTestSupport.onFxThread(() -> {
-            var plan = (TextArea) scene.lookup("#plan-mode-output");
-            assertTrue(plan.getText().contains("## Workspace paths to review\n- " + directory.relativize(source)));
-            assertFalse(plan.getText().contains("Theme.java"));
-            assertFalse(plan.getText().contains("file contents"));
+            ListView<?> matches = (ListView<?>) scene.lookup("#plan-mode-source-matches");
+            matches.getSelectionModel().select(matches.getItems().indexOf(directory.relativize(source).toString()));
+            ((Button) scene.lookup("#plan-mode-add-files")).fire();
             ((TextField) scene.lookup("#plan-mode-source-query")).setText("unmatched");
-            ((Button) scene.lookup("#plan-mode-draft")).fire();
+            ((Button) scene.lookup("#plan-mode-find-sources")).fire();
             return null;
         });
-        FxTestSupport.await(() -> ((TextArea) scene.lookup("#plan-mode-output")).getText()
-                .contains("No matching paths found."));
+        FxTestSupport.await(() -> ((Label) scene.lookup("#plan-mode-source-status")).getText()
+                .equals("No matching paths found."));
+        FxTestSupport.onFxThread(() -> {
+            TextField link = (TextField) scene.lookup("#plan-mode-source-link");
+            Button addLink = (Button) scene.lookup("#plan-mode-add-link");
+            ListView<?> chosen = (ListView<?>) scene.lookup("#plan-mode-chosen-sources");
+            link.setText("file:///tmp/local.txt");
+            addLink.fire();
+            assertEquals(1, chosen.getItems().size());
+            link.setText(url);
+            addLink.fire();
+            link.setText(url);
+            addLink.fire();
+            assertEquals(List.of(directory.relativize(source).toString(), url), chosen.getItems());
+            Button draft = (Button) scene.lookup("#plan-mode-draft");
+            draft.fire();
+            TextArea plan = (TextArea) scene.lookup("#plan-mode-output");
+            assertTrue(plan.isVisible());
+            assertTrue(plan.getText().contains("## Sources\n- " + directory.relativize(source) + "\n- " + url));
+            assertFalse(plan.getText().contains(directory.relativize(other).toString()));
+            assertFalse(plan.getText().contains("file contents"));
+            ((ToggleButton) scene.lookup("#plan-mode-show-sources")).fire();
+            chosen.getSelectionModel().select(1);
+            ((Button) scene.lookup("#plan-mode-remove-source")).fire();
+            draft.fire();
+            assertFalse(plan.getText().contains(url));
+            return null;
+        });
     }
 
     @Test

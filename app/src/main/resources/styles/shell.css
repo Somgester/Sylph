@@ -509,7 +509,7 @@
     -fx-text-fill: -shell-text;
 }
 
-#work-mode-page .button, #work-mode-page .toggle-button, #plan-mode-page .button {
+#work-mode-page .button, #work-mode-page .toggle-button, #plan-mode-page .button, #plan-mode-page .toggle-button {
     -fx-background-color: -shell-surface;
     -fx-background-radius: 7px;
     -fx-border-color: -shell-border;
@@ -517,7 +517,7 @@
     -fx-text-fill: -shell-text;
 }
 
-#work-mode-page .work-mode-play, #plan-mode-page .work-mode-play {
+#work-mode-page .work-mode-play, #plan-mode-page .work-mode-play, #plan-mode-show-sources:selected {
     -fx-background-color: -shell-brand-surface;
 }
 
@@ -542,7 +542,7 @@
 }
 
 #work-mode-page .button:hover, #work-mode-page .toggle-button:hover,
-#work-mode-page .toggle-button:selected, #plan-mode-page .button:hover {
+#work-mode-page .toggle-button:selected, #plan-mode-page .button:hover, #plan-mode-show-sources:hover {
     -fx-background-color: -shell-hover;
 }
 
@@ -551,7 +551,8 @@
     -fx-border-color: -shell-accent;
 }
 
-#work-mode-page .button:focused, #work-mode-page .toggle-button:focused, #plan-mode-page .button:focused {
+#work-mode-page .button:focused, #work-mode-page .toggle-button:focused,
+#plan-mode-page .button:focused, #plan-mode-show-sources:focused {
     -fx-border-color: -shell-accent;
 }
 
@@ -561,6 +562,18 @@
 
 #plan-mode-output {
     -fx-control-inner-background: -shell-surface;
+}
+
+#plan-mode-sources .list-view {
+    -fx-control-inner-background: -shell-surface;
+    -fx-control-inner-background-alt: -shell-surface;
+    -fx-text-background-color: -shell-text;
+    -fx-selection-bar: -shell-brand-surface;
+    -fx-selection-bar-non-focused: -shell-brand-surface;
+    -fx-selection-bar-text: -shell-text;
+    -fx-border-color: -shell-border;
+    -fx-border-radius: 7px;
+    -fx-background-radius: 7px;
 }
 
 #work-mode-annotation {
