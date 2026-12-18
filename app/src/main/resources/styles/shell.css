@@ -517,7 +517,7 @@
     -fx-text-fill: -shell-text;
 }
 
-#work-mode-page .work-mode-play, #plan-mode-page .work-mode-play, #plan-mode-show-sources:selected {
+#work-mode-page .work-mode-play, #plan-mode-page .work-mode-play, #plan-mode-page .toggle-button:selected {
     -fx-background-color: -shell-brand-surface;
 }
 
@@ -542,7 +542,7 @@
 }
 
 #work-mode-page .button:hover, #work-mode-page .toggle-button:hover,
-#work-mode-page .toggle-button:selected, #plan-mode-page .button:hover, #plan-mode-show-sources:hover {
+#work-mode-page .toggle-button:selected, #plan-mode-page .button:hover, #plan-mode-page .toggle-button:hover {
     -fx-background-color: -shell-hover;
 }
 
@@ -552,7 +552,7 @@
 }
 
 #work-mode-page .button:focused, #work-mode-page .toggle-button:focused,
-#plan-mode-page .button:focused, #plan-mode-show-sources:focused {
+#plan-mode-page .button:focused, #plan-mode-page .toggle-button:focused {
     -fx-border-color: -shell-accent;
 }
 
@@ -560,8 +560,12 @@
     -fx-text-fill: -shell-text;
 }
 
-#plan-mode-output {
+#plan-mode-page .text-area {
     -fx-control-inner-background: -shell-surface;
+}
+
+#plan-mode-feasibility > .viewport {
+    -fx-background-color: transparent;
 }
 
 #plan-mode-sources .list-view {

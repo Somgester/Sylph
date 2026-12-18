@@ -8,6 +8,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.BorderPane;
@@ -53,7 +54,12 @@ final class PlanModePage extends BorderPane implements AutoCloseable {
 
         ToggleButton showSources = new ToggleButton("Sources");
         showSources.setId("plan-mode-show-sources");
-        HBox actions = new HBox(8, draft, showSources);
+        ToggleButton showFeasibility = new ToggleButton("Feasibility");
+        showFeasibility.setId("plan-mode-show-feasibility");
+        ToggleGroup panels = new ToggleGroup();
+        showSources.setToggleGroup(panels);
+        showFeasibility.setToggleGroup(panels);
+        HBox actions = new HBox(8, draft, showSources, showFeasibility);
         setTop(new VBox(8, header, hint, goalLabel, goal, doneLabel, done, actions));
 
         TextArea plan = new TextArea();
@@ -65,16 +71,20 @@ final class PlanModePage extends BorderPane implements AutoCloseable {
         sources = new PlanModeSources(workspace);
         sources.visibleProperty().bind(showSources.selectedProperty());
         sources.managedProperty().bind(sources.visibleProperty());
-        plan.visibleProperty().bind(showSources.selectedProperty().not());
+        var feasibility = new PlanModeFeasibility(done.textProperty(), sources.hasReferences());
+        feasibility.visibleProperty().bind(showFeasibility.selectedProperty());
+        feasibility.managedProperty().bind(feasibility.visibleProperty());
+        plan.visibleProperty().bind(panels.selectedToggleProperty().isNull());
         plan.managedProperty().bind(plan.visibleProperty());
-        StackPane body = new StackPane(plan, sources);
+        StackPane body = new StackPane(plan, sources, feasibility);
         BorderPane.setMargin(body, new Insets(12, 0, 12, 0));
         setCenter(body);
 
         draft.setOnAction(event -> {
-            String template = draft(workspace, goal.getText().strip(), done.getText().strip());
+            String template = draft(workspace, goal.getText().strip(), done.getText().strip(),
+                    feasibility.draftSection());
             plan.setText(template + sources.draftSection());
-            showSources.setSelected(false);
+            panels.selectToggle(null);
             plan.positionCaret(0);
             hint.setText("Draft ready to edit.");
         });
@@ -100,7 +110,7 @@ final class PlanModePage extends BorderPane implements AutoCloseable {
         return label;
     }
 
-    private static String draft(Path workspace, String goal, String done) {
+    private static String draft(Path workspace, String goal, String done, String feasibility) {
         Path name = workspace == null ? null : workspace.getFileName();
         String scope = workspace == null ? "" : "Workspace: " + (name == null ? workspace : name) + "\n\n";
         String acceptance = done.isEmpty() ? "Describe what the user should be able to do." : done;
@@ -111,8 +121,7 @@ final class PlanModePage extends BorderPane implements AutoCloseable {
                 %s
 
                 ## Feasibility
-                - Find the existing code and tests related to this goal.
-                - List any dependencies or open questions before changing code.
+                %s
 
                 ## Implementation
                 - Choose the smallest change that meets the success criteria.
@@ -121,6 +130,6 @@ final class PlanModePage extends BorderPane implements AutoCloseable {
                 ## Verification
                 - Test the success criteria through the normal user workflow.
                 - Check one failure or edge case and note the result.
-                """.formatted(goal, scope, acceptance);
+                """.formatted(goal, scope, acceptance, feasibility);
     }
 }

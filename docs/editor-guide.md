@@ -148,9 +148,14 @@ to find paths that contain both terms. Highlight the paths you want and click
 paths without opening files and includes links without visiting them.
 **Draft plan** puts the chosen references in the editable draft.
 
-The offline template gives you space to check feasibility, plan the work, and
-record how you will verify it. Edit the draft in place and select **Copy plan**
-to keep it before returning to the editor.
+Open **Feasibility** to record evidence, blockers, and open questions. For
+example, note that Settings already lists commands, flag shortcuts the operating
+system reserves, and decide how users should reset their shortcuts. The
+on-screen guidance uses your notes to suggest what to resolve next. The review
+and draft both work offline.
+
+**Draft plan** includes your feasibility notes. Edit the draft in place and
+select **Copy plan** to keep it before returning to the editor.
 
 ## Shortcuts
 

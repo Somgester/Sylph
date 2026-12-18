@@ -6,6 +6,7 @@ import java.net.URISyntaxException;
 import java.nio.file.Path;
 import java.util.stream.Collectors;
 import javafx.beans.binding.Bindings;
+import javafx.beans.binding.BooleanBinding;
 import javafx.concurrent.Task;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -146,6 +147,10 @@ final class PlanModeSources extends HBox {
             status.setText("Could not search the workspace.");
         });
         Thread.ofVirtual().name("sylph-plan-sources").start(task);
+    }
+
+    BooleanBinding hasReferences() {
+        return Bindings.isNotEmpty(chosen.getItems());
     }
 
     String draftSection() {

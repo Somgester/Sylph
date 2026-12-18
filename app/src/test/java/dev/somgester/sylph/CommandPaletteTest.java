@@ -129,6 +129,44 @@ class CommandPaletteTest {
     }
 
     @Test
+    void planModeCarriesFeasibilityNotesIntoTheDraft() throws Exception {
+        create();
+        FxTestSupport.onFxThread(() -> {
+            var scene = stage.getScene();
+            EditorShortcutsTest.press(scene, KeyCode.P, false, true, true);
+            ((TextField) scene.lookup("#plan-mode-goal")).setText("Edit keyboard shortcuts");
+            ToggleButton feasibility = (ToggleButton) scene.lookup("#plan-mode-show-feasibility");
+            feasibility.fire();
+            scene.getRoot().applyCss();
+            scene.getRoot().layout();
+            TextArea evidence = (TextArea) scene.lookup("#plan-mode-evidence");
+            TextArea blockers = (TextArea) scene.lookup("#plan-mode-blockers");
+            TextArea questions = (TextArea) scene.lookup("#plan-mode-questions");
+            Label guidance = (Label) scene.lookup("#plan-mode-feasibility-guidance");
+            assertTrue(guidance.getText().contains("success criteria"));
+            evidence.setText("Settings already lists the current shortcuts.");
+            questions.setText("How should users reset a shortcut?");
+            assertTrue(guidance.getText().contains("scope or approach"));
+            blockers.setText("Check reserved OS keys.");
+            assertTrue(guidance.getText().contains("clear the blockers"));
+
+            ToggleButton sources = (ToggleButton) scene.lookup("#plan-mode-show-sources");
+            sources.fire();
+            assertFalse(feasibility.isSelected());
+            feasibility.fire();
+            assertFalse(sources.isSelected());
+            assertEquals("Check reserved OS keys.", blockers.getText());
+            ((Button) scene.lookup("#plan-mode-draft")).fire();
+            TextArea plan = (TextArea) scene.lookup("#plan-mode-output");
+            assertTrue(plan.isVisible());
+            assertTrue(plan.getText().contains("### Evidence\nSettings already lists the current shortcuts."));
+            assertTrue(plan.getText().contains("### Blockers\nCheck reserved OS keys."));
+            assertTrue(plan.getText().contains("### Open questions\nHow should users reset a shortcut?"));
+            return null;
+        });
+    }
+
+    @Test
     void planModeDraftUsesOnlyTheSourcesTheUserAdds() throws Exception {
         Path settings = Files.createDirectory(directory.resolve("settings"));
         Path docs = Files.createDirectory(directory.resolve("docs"));
