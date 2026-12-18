@@ -72,6 +72,10 @@ class SettingsPageTest {
                 delay.getSelectionModel().selectFirst();
                 assertEquals(0, settings.delaySecondsProperty().get());
                 assertEquals(0, new AppSettings(store).delaySecondsProperty().get());
+                var greeting = (CheckBox) page.lookup("#spoken-greeting-toggle");
+                assertTrue(greeting.isSelected());
+                greeting.fire();
+                assertFalse(new AppSettings(store).spokenGreetingProperty().get());
                 return null;
             } finally {
                 app.closeResources();

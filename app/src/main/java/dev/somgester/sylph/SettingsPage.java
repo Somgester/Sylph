@@ -149,7 +149,12 @@ final class SettingsPage extends ScrollPane implements AutoCloseable {
         }
         HerdrThemeSettingsPane herdrThemes = new HerdrThemeSettingsPane(settings, herdrProfile);
         cleanup.add(herdrThemes::close);
-        content.getChildren().addAll(herdrThemes, keybindings, persistence);
+        CheckBox greeting = new CheckBox("Speak the startup greeting");
+        greeting.setId("spoken-greeting-toggle");
+        greeting.selectedProperty().bindBidirectional(settings.spokenGreetingProperty());
+        cleanup.add(() -> greeting.selectedProperty().unbindBidirectional(settings.spokenGreetingProperty()));
+        VBox voice = section("Voice", "Read the mode chooser aloud when local speech is available.", greeting);
+        content.getChildren().addAll(herdrThemes, voice, keybindings, persistence);
         StackPane canvas = new StackPane(content);
         canvas.setAlignment(Pos.TOP_CENTER);
         canvas.setPadding(new Insets(8, 28, 8, 28));

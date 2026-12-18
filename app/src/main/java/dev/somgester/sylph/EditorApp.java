@@ -152,7 +152,7 @@ public class EditorApp extends Application {
                 new LanguageServerSettings(LanguageServerSettings.preferencesStore()));
         openStartup(getParameters().getRaw());
         primaryStage.show();
-        if (root.getCenter() instanceof StartupModePage startup) {
+        if (settings.spokenGreetingProperty().get() && root.getCenter() instanceof StartupModePage startup) {
             startup.playGreeting(LocalTextToSpeech.configured());
         }
         String updateRoot = System.getenv("SYLPH_UPDATE_ROOT");

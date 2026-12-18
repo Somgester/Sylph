@@ -14,9 +14,14 @@ import javafx.beans.property.SimpleObjectProperty;
 
 final class AppSettings {
 
-    record Values(boolean darkTheme, boolean autoSave, int delaySeconds, HerdrCliTheme herdrTheme) {
+    record Values(boolean darkTheme, boolean autoSave, int delaySeconds, HerdrCliTheme herdrTheme,
+            boolean spokenGreeting) {
         Values(boolean darkTheme, boolean autoSave, int delaySeconds) {
             this(darkTheme, autoSave, delaySeconds, HerdrCliTheme.DEFAULT);
+        }
+
+        Values(boolean darkTheme, boolean autoSave, int delaySeconds, HerdrCliTheme herdrTheme) {
+            this(darkTheme, autoSave, delaySeconds, herdrTheme, true);
         }
     }
 
@@ -35,6 +40,8 @@ final class AppSettings {
 
     private final ObjectProperty<HerdrCliTheme> herdrTheme = new SimpleObjectProperty<>();
 
+    private final BooleanProperty spokenGreeting = new SimpleBooleanProperty(true);
+
     private final ReadOnlyStringWrapper persistenceStatus = new ReadOnlyStringWrapper("");
 
     AppSettings(Store store) {
@@ -43,9 +50,11 @@ final class AppSettings {
         autoSave.set(values.autoSave());
         delaySeconds.set(List.of(0, 1, 2, 5, 10).contains(values.delaySeconds()) ? values.delaySeconds() : 2);
         herdrTheme.set(values.herdrTheme());
+        spokenGreeting.set(values.spokenGreeting());
         Runnable persist = () -> {
             try {
-                store.save(new Values(darkTheme.get(), autoSave.get(), delaySeconds.get(), herdrTheme.get()));
+                store.save(new Values(darkTheme.get(), autoSave.get(), delaySeconds.get(), herdrTheme.get(),
+                        spokenGreeting.get()));
                 persistenceStatus.set("");
             } catch (BackingStoreException | SecurityException ex) {
                 persistenceStatus.set("Changes apply for this session. Settings could not be saved.");
@@ -55,6 +64,7 @@ final class AppSettings {
         autoSave.addListener((observable, oldValue, newValue) -> persist.run());
         delaySeconds.addListener((observable, oldValue, newValue) -> persist.run());
         herdrTheme.addListener((observable, oldValue, newValue) -> persist.run());
+        spokenGreeting.addListener((observable, oldValue, newValue) -> persist.run());
     }
 
     static Store preferencesStore() {
@@ -65,7 +75,8 @@ final class AppSettings {
                     Preferences preferences = Preferences.userNodeForPackage(AppSettings.class);
                     return new Values(preferences.getBoolean("darkTheme", true),
                             preferences.getBoolean("autoSave", false), preferences.getInt("autoSaveDelaySeconds", 2),
-                            HerdrCliTheme.fromPreference(preferences.get("herdrCliTheme", "")));
+                            HerdrCliTheme.fromPreference(preferences.get("herdrCliTheme", "")),
+                            preferences.getBoolean("spokenGreeting", true));
                 } catch (SecurityException ex) {
                     return new Values(true, false, 2);
                 }
@@ -78,6 +89,7 @@ final class AppSettings {
                 preferences.putBoolean("autoSave", values.autoSave());
                 preferences.putInt("autoSaveDelaySeconds", values.delaySeconds());
                 preferences.put("herdrCliTheme", values.herdrTheme().name());
+                preferences.putBoolean("spokenGreeting", values.spokenGreeting());
                 preferences.flush();
             }
         };
@@ -97,6 +109,10 @@ final class AppSettings {
 
     ObjectProperty<HerdrCliTheme> herdrThemeProperty() {
         return herdrTheme;
+    }
+
+    BooleanProperty spokenGreetingProperty() {
+        return spokenGreeting;
     }
 
     ReadOnlyStringProperty persistenceStatusProperty() {
