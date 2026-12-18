@@ -170,9 +170,16 @@ To build the release files and exercise the installer locally on Linux x86-64:
 To publish an automated release, first push the workflow code. In GitHub
 **Releases**, create a prerelease with a tag such as `v0.1.0-release` pointing
 to the commit to ship, then publish that prerelease. GitHub Actions checks and
-packages that commit, creates the stable tag `v0.1.0`, and publishes the stable
-release with the installer, archive, and checksum. The installer downloads
-the latest stable release.
+packages that commit. Before publishing, it runs the packaged installer in a
+temporary home and starts Sylph on a virtual display. A successful
+run publishes the stable tag `v0.1.0` with the installer, archive, and checksum.
+The installer downloads the latest stable release.
+
+To run the same release check locally after packaging, use Xvfb and `xwininfo`:
+
+```bash
+xvfb-run -a python3 scripts/test-release-install.py app/build/releases
+```
 
 If a stable release already exists for the same commit and has no assets, the
 workflow adds the files to that release. Use a new version when the stable tag

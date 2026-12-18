@@ -41,6 +41,11 @@ jobs:
       - name: Verify release archive
         working-directory: app/build/releases
         run: sha256sum --check sylph-linux-x86_64.tar.gz.sha256
+      - name: Smoke-test the installed release
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb xauth x11-utils
+          xvfb-run -a python3 scripts/test-release-install.py app/build/releases
       - name: Publish stable release with installer assets
         env:
           GH_TOKEN: ${{ github.token }}
