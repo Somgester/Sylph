@@ -180,6 +180,8 @@ class CommandPaletteTest {
             EditorShortcutsTest.press(scene, KeyCode.P, false, true, true);
             ((TextField) scene.lookup("#plan-mode-goal")).setText("Document keyboard shortcuts");
             ((ToggleButton) scene.lookup("#plan-mode-show-sources")).fire();
+            scene.getRoot().applyCss();
+            scene.getRoot().layout();
             ((TextField) scene.lookup("#plan-mode-source-query")).setText("shortcuts");
             ((Button) scene.lookup("#plan-mode-find-sources")).fire();
             return null;

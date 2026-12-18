@@ -327,13 +327,14 @@
 }
 
 #editor-tabs > .tab-header-area > .tab-header-background,
-#terminal-panel > .tab-header-area > .tab-header-background {
+#terminal-panel > .tab-header-area > .tab-header-background,
+#plan-mode-source-tabs > .tab-header-area > .tab-header-background {
     -fx-background-color: -shell-toolbar;
     -fx-border-color: -shell-border;
     -fx-border-width: 0 0 1px 0;
 }
 
-#editor-tabs .tab, #terminal-panel .tab {
+#editor-tabs .tab, #terminal-panel .tab, #plan-mode-source-tabs .tab {
     -fx-background-color: transparent;
     -fx-background-radius: 8px;
     -fx-border-color: transparent;
@@ -343,11 +344,11 @@
     -fx-padding: 5px 10px;
 }
 
-#editor-tabs .tab:hover, #terminal-panel .tab:hover {
+#editor-tabs .tab:hover, #terminal-panel .tab:hover, #plan-mode-source-tabs .tab:hover {
     -fx-background-color: -shell-raised;
 }
 
-#editor-tabs .tab:selected, #terminal-panel .tab:selected {
+#editor-tabs .tab:selected, #terminal-panel .tab:selected, #plan-mode-source-tabs .tab:selected {
     -fx-background-color: -shell-brand-surface;
     -fx-border-color: -shell-accent;
 }
@@ -356,7 +357,7 @@
     -fx-font-weight: bold;
 }
 
-#editor-tabs .tab-label, #terminal-panel .tab-label, .terminal-status {
+#editor-tabs .tab-label, #terminal-panel .tab-label, #plan-mode-source-tabs .tab-label, .terminal-status {
     -fx-text-fill: -shell-text;
 }
 

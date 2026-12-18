@@ -504,7 +504,8 @@ public class EditorApp extends Application {
                     System.getenv("SYLPH_WORK_MODE_URL"), workModeCredentials));
             case PLAN_MODE -> {
                 Path workspace = sidebar.getRootDirectory();
-                showToolPage(new PlanModePage(this::showEditor, workspace));
+                showToolPage(new PlanModePage(this::showEditor, workspace, new PlanModeWebSearch(),
+                        uri -> getHostServices().showDocument(uri.toString())));
             }
             case PREVIEW -> toggleMarkdownPreview();
             case AUTOSAVE -> settings.autoSaveProperty().set(!settings.autoSaveProperty().get());

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.BooleanBinding;
@@ -12,6 +13,8 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.SelectionMode;
+import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -23,19 +26,25 @@ final class PlanModeSources extends HBox {
 
     private final ListView<String> chosen = new ListView<>();
 
+    private final PlanModeWebSources web;
+
     private Task<PaletteFileSearch.Result> pending;
 
-    PlanModeSources(Path workspace) {
+    PlanModeSources(Path workspace, PlanModeWebSearch webSearch, Consumer<URI> browse) {
         super(16);
         setId("plan-mode-sources");
+        web = new PlanModeWebSources(webSearch, this::addReference, browse);
+        TabPane search = new TabPane();
+        search.setId("plan-mode-source-tabs");
+        search.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
         if (workspace != null) {
-            VBox search = workspaceSearch(workspace);
-            HBox.setHgrow(search, Priority.ALWAYS);
-            getChildren().add(search);
+            search.getTabs().add(new Tab("Workspace", workspaceSearch(workspace)));
         }
+        search.getTabs().add(new Tab("Wikipedia", web));
+        HBox.setHgrow(search, Priority.ALWAYS);
         VBox references = references();
         HBox.setHgrow(references, Priority.ALWAYS);
-        getChildren().add(references);
+        getChildren().addAll(search, references);
     }
 
     private VBox workspaceSearch(Path workspace) {
@@ -65,7 +74,7 @@ final class PlanModeSources extends HBox {
         status.setWrapText(true);
         status.managedProperty().bind(status.textProperty().isNotEmpty());
         search.setOnAction(event -> findPaths(workspace, query.getText().strip(), matches, status));
-        return new VBox(8, new Label("Workspace files"), new HBox(8, query, search), matches, add, status);
+        return new VBox(8, new HBox(8, query, search), matches, add, status);
     }
 
     private VBox references() {
@@ -118,7 +127,7 @@ final class PlanModeSources extends HBox {
     }
 
     private void findPaths(Path workspace, String query, ListView<String> matches, Label status) {
-        cancelSearch();
+        cancelWorkspaceSearch();
         matches.getItems().clear();
         status.setText("Searching workspace paths…");
         Task<PaletteFileSearch.Result> task = new Task<>() {
@@ -160,6 +169,11 @@ final class PlanModeSources extends HBox {
     }
 
     void cancelSearch() {
+        cancelWorkspaceSearch();
+        web.cancelSearch();
+    }
+
+    private void cancelWorkspaceSearch() {
         if (pending != null) {
             pending.setOnSucceeded(null);
             pending.setOnFailed(null);

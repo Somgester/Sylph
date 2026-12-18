@@ -144,8 +144,10 @@ Enter a feature goal and optional success criteria, then select **Draft plan**.
 To add references, open **Sources**. With a workspace open, use **Find files**
 to see up to eight matching paths. For example, search for `settings shortcut`
 to find paths that contain both terms. Highlight the paths you want and click
-**Add selected files**. Use **Add link** for an HTTP or HTTPS URL. Sylph searches
-paths without opening files and includes links without visiting them.
+**Add selected files**. Use **Add link** for an HTTP or HTTPS URL.
+In the **Wikipedia** tab, enter a separate search and click **Search**.
+Sylph sends those terms to English Wikipedia. Select a result to open it in
+your browser or add its link to your sources.
 **Draft plan** puts the chosen references in the editable draft.
 
 Open **Feasibility** to record evidence, blockers, and open questions. For

@@ -1,6 +1,8 @@
 package dev.somgester.sylph;
 
+import java.net.URI;
 import java.nio.file.Path;
+import java.util.function.Consumer;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -21,7 +23,7 @@ final class PlanModePage extends BorderPane implements AutoCloseable {
 
     private final PlanModeSources sources;
 
-    PlanModePage(Runnable onBack, Path workspace) {
+    PlanModePage(Runnable onBack, Path workspace, PlanModeWebSearch webSearch, Consumer<URI> browse) {
         setId("plan-mode-page");
         setPadding(new Insets(16));
         Label title = new Label("Plan Mode Preview");
@@ -68,7 +70,7 @@ final class PlanModePage extends BorderPane implements AutoCloseable {
         plan.setPromptText("Your draft plan will appear here.");
         plan.setWrapText(true);
 
-        sources = new PlanModeSources(workspace);
+        sources = new PlanModeSources(workspace, webSearch, browse);
         sources.visibleProperty().bind(showSources.selectedProperty());
         sources.managedProperty().bind(sources.visibleProperty());
         var feasibility = new PlanModeFeasibility(done.textProperty(), sources.hasReferences());
