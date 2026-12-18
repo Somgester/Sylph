@@ -152,6 +152,9 @@ requests without an effort field use the Account Settings model.
 The backend handles four simultaneous responses by default. Set
 `--max-active-requests` to change that limit. If all slots are in use, Work Mode
 asks you to try again. A streamed response and its follow-up each need a slot.
+Start the backend with `--log-usage` to write each valid request's provider,
+effort, outcome, and duration to standard error. These records omit prompts,
+generated text, model IDs, and credentials.
 
 The server also has Claude and Gemini Developer API adapters. The startup line
 prints the matching route for the selected provider. Sylph sends credentials

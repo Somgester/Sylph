@@ -9,6 +9,7 @@ from functools import partial
 from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import BoundedSemaphore
+from time import monotonic
 
 from work_mode_claude import claude_provider
 from work_mode_gemini import gemini_provider
@@ -49,7 +50,7 @@ def demo_provider(prompt):
 
 
 def handler_for(provider, *, provider_name="demo", effort_models=None,
-                max_active_requests=DEFAULT_MAX_ACTIVE_REQUESTS):
+                max_active_requests=DEFAULT_MAX_ACTIVE_REQUESTS, log_usage=False):
     route = "/work" if provider_name == "demo" else f"/work/{provider_name}"
     model_overrides = dict(effort_models or {})
     active = BoundedSemaphore(max_active_requests)
@@ -107,13 +108,25 @@ def handler_for(provider, *, provider_name="demo", effort_models=None,
                 selected = partial(provider, api_key=auth[0][7:], model=model)
                 if guidance := EFFORT_GUIDANCE[effort]:
                     prompt = f"{guidance}\n\n{prompt}"
-            if not active.acquire(blocking=False):
-                self.send_error(429, "Work Mode is busy")
-                return
+            started = monotonic()
+            acquired = active.acquire(blocking=False)
+            outcome = "failed" if acquired else "busy"
             try:
-                self.stream_response(selected, prompt)
+                if not acquired:
+                    self.send_error(429, "Work Mode is busy")
+                elif self.stream_response(selected, prompt):
+                    outcome = "completed"
             finally:
-                active.release()
+                if acquired:
+                    active.release()
+                if log_usage:
+                    event = {
+                        "provider": provider_name,
+                        "effort": effort,
+                        "outcome": outcome,
+                        "duration_ms": int((monotonic() - started) * 1000),
+                    }
+                    self.log_message("work-mode-usage %s", json.dumps(event, separators=(",", ":")))
 
         def stream_response(self, selected, prompt):
             try:
@@ -131,7 +144,8 @@ def handler_for(provider, *, provider_name="demo", effort_models=None,
                 self.write_event(dict(type="done"))
             except (OSError, ValueError, HTTPException, KeyError, TypeError, AttributeError):
                 # An incomplete stream tells the client that the response failed.
-                return
+                return False
+            return True
 
         def write_event(self, event):
             payload = json.dumps(event, ensure_ascii=False, separators=(",", ":"))
@@ -151,6 +165,8 @@ def main():
                         help="use a specific model for a Work Mode effort tier (repeatable)")
     parser.add_argument("--max-active-requests", type=int, default=DEFAULT_MAX_ACTIVE_REQUESTS,
                         help="maximum simultaneous responses (default: %(default)s)")
+    parser.add_argument("--log-usage", action="store_true",
+                        help="log response outcomes and durations to standard error")
     args = parser.parse_args()
     if args.max_active_requests < 1:
         parser.error("--max-active-requests must be positive")
@@ -160,7 +176,8 @@ def main():
     if effort_models and args.provider == "demo":
         parser.error("--effort-model requires a provider other than demo")
     handler = handler_for(PROVIDERS.get(args.provider, demo_provider), provider_name=args.provider,
-                          effort_models=effort_models, max_active_requests=args.max_active_requests)
+                          effort_models=effort_models, max_active_requests=args.max_active_requests,
+                          log_usage=args.log_usage)
     with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
         path = "/work" if args.provider == "demo" else f"/work/{args.provider}"
         print(f"Sylph Work Mode ({args.provider}) listening at http://127.0.0.1:{server.server_port}{path}", flush=True)

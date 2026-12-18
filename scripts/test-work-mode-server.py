@@ -125,6 +125,33 @@ class WorkModeServerTest(unittest.TestCase):
                             self.assertEqual(f"{guidance}Java / {expected_model}", explanation)
                 self.assertEqual(["fixture-first", "fixture-second"], received)
 
+    def test_usage_logs_only_response_metadata(self):
+        def provider(prompt, *, api_key, model):
+            if prompt.endswith("private prompt that will fail"):
+                raise ValueError("private provider error")
+            yield "int result = 1;", "private explanation"
+
+        handler = BACKEND["handler_for"](provider, provider_name="openai", log_usage=True)
+        logs = []
+        handler.log_message = lambda _handler, message, *args: logs.append(message % args)
+        self.server.RequestHandlerClass = handler
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer private-key",
+            "X-Sylph-Model": "private-model",
+        }
+        for prompt in ("private prompt", "private prompt that will fail"):
+            payload = json.dumps({"prompt": prompt, "effort": "somgester"})
+            self.connection.request("POST", "/work/openai", payload, headers)
+            with self.connection.getresponse() as response:
+                response.read()
+        events = [json.loads(line.removeprefix("work-mode-usage ")) for line in logs
+                  if line.startswith("work-mode-usage ")]
+        self.assertEqual(["completed", "failed"], [event["outcome"] for event in events])
+        for event in events:
+            self.assertGreaterEqual(event.pop("duration_ms"), 0)
+            self.assertEqual({"provider": "openai", "effort": "somgester", "outcome": event["outcome"]}, event)
+
     def test_effort_model_argument_accepts_only_known_tiers_and_model_ids(self):
         parse = BACKEND["effort_model"]
         self.assertEqual(("somgester", "models/fixture"), parse("somgester=models/fixture"))
