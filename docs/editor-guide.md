@@ -110,9 +110,10 @@ click **Read aloud** to hear its explanation. **Stop reading**, closing the
 bubble, or leaving Work Mode stops playback.
 
 Turn on **Speak explanations** to hear each explanation as its code line
-appears. Sylph speaks one sentence at a time and waits before showing the
-next line. Incoming code can keep buffering. Pausing stops the current
-speech. Resuming speaks explanations for newly revealed lines.
+appears. If code is already visible, Sylph starts with the open thought bubble
+or the most recent explanation. Sylph speaks one sentence at a time and waits
+before showing the next line. Incoming code can keep buffering. Pausing stops
+the current speech. Resuming speaks explanations for newly revealed lines.
 
 On Linux, `./run.sh` also uses the installed synthesizer. To use a different
 executable, set `SYLPH_TTS_EXECUTABLE` to the absolute path of

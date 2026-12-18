@@ -15,9 +15,10 @@ final class WorkModeSpeechPlayback extends VBox implements AutoCloseable {
 
     private Task<Void> pending;
 
-    WorkModeSpeechPlayback(String explanation, Voice voice) {
+    private final Button play = new Button("Read aloud");
+
+    WorkModeSpeechPlayback(String explanation, Voice voice, Runnable beforePlayback) {
         super(4);
-        Button play = new Button("Read aloud");
         play.setId("work-mode-read-aloud");
         Label status = new Label();
         status.setId("work-mode-speech-status");
@@ -26,9 +27,9 @@ final class WorkModeSpeechPlayback extends VBox implements AutoCloseable {
         play.setOnAction(event -> {
             if (pending != null) {
                 close();
-                play.setText("Read aloud");
                 return;
             }
+            beforePlayback.run();
             play.setText("Stop reading");
             status.setText("");
             Task<Void> task = new Task<>() {
@@ -60,6 +61,7 @@ final class WorkModeSpeechPlayback extends VBox implements AutoCloseable {
             pending.setOnFailed(null);
             pending.cancel();
             pending = null;
+            play.setText("Read aloud");
         }
     }
 }

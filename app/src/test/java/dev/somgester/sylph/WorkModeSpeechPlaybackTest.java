@@ -115,6 +115,43 @@ class WorkModeSpeechPlaybackTest {
     }
 
     @Test
+    void enablingNarrationReadsAlreadyVisibleCodeAndPrefersTheOpenBubble() throws Exception {
+        var spoken = new CopyOnWriteArrayList<String>();
+        var scene = FxTestSupport.onFxThread(() -> new Scene(new WorkModePage(
+                () -> { }, null, new WorkModeCredentials(), null, spoken::add), 650, 450));
+        try {
+            FxTestSupport.onFxThread(() -> {
+                scene.getRoot().applyCss();
+                scene.getRoot().layout();
+                ((Button) scene.lookup("#work-mode-play")).fire();
+                return null;
+            });
+            FxTestSupport.await(() -> scene.lookup("#work-mode-line-3") != null
+                    && scene.lookup("#work-mode-pause").isDisabled());
+            assertTrue(spoken.isEmpty());
+            FxTestSupport.onFxThread(() -> {
+                ((ToggleButton) scene.lookup("#work-mode-narration")).fire();
+                return null;
+            });
+            FxTestSupport.await(() -> spoken.size() == 1);
+            FxTestSupport.onFxThread(() -> {
+                ToggleButton narration = (ToggleButton) scene.lookup("#work-mode-narration");
+                narration.fire();
+                ((Button) scene.lookup("#work-mode-line-1")).fire();
+                narration.fire();
+                return null;
+            });
+            FxTestSupport.await(() -> spoken.size() == 2);
+            assertEquals(List.of("Multiply to find the total price.", "Store the price of one item."), spoken);
+        } finally {
+            FxTestSupport.onFxThread(() -> {
+                ((WorkModePage) scene.getRoot()).close();
+                return null;
+            });
+        }
+    }
+
+    @Test
     @EnabledOnOs({OS.LINUX, OS.MAC})
     void passesUtf8SpeechTextThroughStandardInput() throws Exception {
         Path executable = Files.writeString(directory.resolve("voice fixture"), """

@@ -78,6 +78,10 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
 
     private VBox openLine;
 
+    private String latestExplanation = "";
+
+    private String openExplanation;
+
     private final ToggleButton pause = new ToggleButton("Pause");
 
     private final Timeline timer = new Timeline(new KeyFrame(Duration.millis(350), event -> revealNext()));
@@ -126,6 +130,11 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
         HBox heading = new HBox(12, title, back);
         narration = speaker == null ? null : new WorkModeNarration(speaker, hint::setText);
         if (narration != null) {
+            narration.setOnAction(event -> {
+                if (narration.isSelected()) {
+                    startNarration();
+                }
+            });
             heading.getChildren().add(1, narration);
         }
         heading.setAlignment(Pos.CENTER_LEFT);
@@ -285,6 +294,7 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
         cancelStream();
         dismissExplanation();
         followUpStream = null;
+        latestExplanation = "";
         lines.getChildren().clear();
         reveal = new WorkModeReveal();
         incoming = List.<WorkModeExamples.Step>of().iterator();
@@ -327,10 +337,25 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
         }
         next.ifPresent(line -> {
             appendLine(line);
-            if (narration != null) {
-                line.explanation().ifPresent(narration::speak);
-            }
+            line.explanation().filter(text -> !text.isBlank()).ifPresent(text -> {
+                latestExplanation = text;
+                if (narration != null) {
+                    narration.speak(text);
+                }
+            });
         });
+    }
+
+    private void startNarration() {
+        String explanation = openExplanation == null ? latestExplanation : openExplanation;
+        if (explanation.isBlank()) {
+            hint.setText("Play an example or run a prompt to hear explanations.");
+            return;
+        }
+        if (playback != null) {
+            playback.close();
+        }
+        narration.speak(explanation);
     }
 
     private void stopNarration() {
@@ -378,7 +403,8 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
         openLine.getChildren().getFirst().pseudoClassStateChanged(EXPLAINING, true);
         Label caption = new Label("Why this line?");
         caption.getStyleClass().add("work-mode-bubble-heading");
-        Label explanation = new Label(line.explanation().orElseThrow());
+        openExplanation = line.explanation().orElseThrow();
+        Label explanation = new Label(openExplanation);
         explanation.setId("work-mode-explanation");
         explanation.setWrapText(true);
         Region cloud = new Region();
@@ -395,7 +421,7 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
         VBox annotation = new VBox(3, smallDot, dot, bubble);
         annotation.setId("work-mode-annotation");
         if (localSpeaker != null && !explanation.getText().isBlank()) {
-            playback = new WorkModeSpeechPlayback(explanation.getText(), localSpeaker);
+            playback = new WorkModeSpeechPlayback(explanation.getText(), localSpeaker, this::stopNarration);
             annotation.getChildren().add(playback);
         }
         annotation.getChildren().add(questionForm(line));
@@ -486,9 +512,11 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
         if (openLine == null) {
             return false;
         }
+        stopNarration();
         openLine.getChildren().getFirst().pseudoClassStateChanged(EXPLAINING, false);
         openLine.getChildren().removeLast();
         openLine = null;
+        openExplanation = null;
         return true;
     }
 
