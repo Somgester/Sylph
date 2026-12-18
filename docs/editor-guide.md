@@ -77,6 +77,9 @@ current workspace directly.
 With local text-to-speech configured, Sylph reads the startup greeting once.
 Choose a mode or select **Stop greeting** to stop playback.
 For quiet starts, turn off **Speak the startup greeting** under **Settings → Voice**.
+With local speech-to-text configured, select **Talk**, say “Work Mode” or
+“manual mode”, then select **Stop**. Sylph opens the requested mode for a clear
+match. Both buttons remain available if the transcript is ambiguous.
 
 Open **Work Mode Preview** from the command palette. Enter `Add 12 and 3` and
 select **Run prompt**, or select **Play example** for a multiplication example.

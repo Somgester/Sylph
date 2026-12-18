@@ -165,7 +165,7 @@ public class EditorApp extends Application {
 
     void openStartup(List<String> arguments) {
         if (arguments.isEmpty()) {
-            showToolPage(new StartupModePage(this::showEditor, this::showWorkMode));
+            showToolPage(new StartupModePage(this::showEditor, this::showWorkMode, LocalSpeechToText.configured()));
             return;
         }
         if (arguments.size() != 1) {

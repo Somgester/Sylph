@@ -19,13 +19,25 @@ final class WorkModeVoiceInput extends Button implements AutoCloseable {
     private Task<String> pending;
 
     WorkModeVoiceInput(TextField prompt, Consumer<String> status, Speech speech) {
-        super("Talk");
+        this(speech, () -> { }, status, transcript -> {
+            String existing = prompt.getText();
+            prompt.setText(existing.isBlank() ? transcript : existing.stripTrailing() + " " + transcript);
+            prompt.positionCaret(prompt.getLength());
+            status.accept("Transcript added. Review your prompt before running it.");
+        });
         setId("work-mode-voice");
-        setAccessibleText("Record voice input");
-        setOnAction(event -> record(prompt, status, speech));
     }
 
-    private void record(TextField prompt, Consumer<String> status, Speech speech) {
+    WorkModeVoiceInput(Speech speech, Runnable beforeRecording, Consumer<String> status,
+            Consumer<String> onTranscript) {
+        super("Talk");
+        setAccessibleText("Record voice input");
+        setOnAction(event -> record(speech, beforeRecording, status, onTranscript));
+    }
+
+    private void record(Speech speech, Runnable beforeRecording, Consumer<String> status,
+            Consumer<String> onTranscript) {
+        beforeRecording.run();
         var stopped = new AtomicBoolean();
         Task<String> task = new Task<>() {
             @Override
@@ -48,29 +60,27 @@ final class WorkModeVoiceInput extends Button implements AutoCloseable {
         });
         task.setOnSucceeded(event -> {
             String transcript = task.getValue();
+            ready(speech, beforeRecording, status, onTranscript);
             if (transcript.isBlank()) {
                 status.accept("No speech was transcribed.");
             } else {
-                String existing = prompt.getText();
-                prompt.setText(existing.isBlank() ? transcript : existing.stripTrailing() + " " + transcript);
-                prompt.positionCaret(prompt.getLength());
-                status.accept("Transcript added. Review your prompt before running it.");
+                onTranscript.accept(transcript);
             }
-            ready(prompt, status, speech);
         });
         task.setOnFailed(event -> {
             status.accept("Voice input failed. " + task.getException().getMessage());
-            ready(prompt, status, speech);
+            ready(speech, beforeRecording, status, onTranscript);
         });
         Thread.ofVirtual().name("sylph-voice-input").start(task);
     }
 
-    private void ready(TextField prompt, Consumer<String> status, Speech speech) {
+    private void ready(Speech speech, Runnable beforeRecording, Consumer<String> status,
+            Consumer<String> onTranscript) {
         pending = null;
         setText("Talk");
         setAccessibleText("Record voice input");
         setDisable(false);
-        setOnAction(event -> record(prompt, status, speech));
+        setOnAction(event -> record(speech, beforeRecording, status, onTranscript));
     }
 
     @Override

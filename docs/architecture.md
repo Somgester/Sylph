@@ -226,6 +226,8 @@ See [authentication](authentication.md) for setup and callback details.
 arguments. An explicit workspace argument opens through `EditorApp` directly.
 After showing the window, `EditorApp` lets the chooser read its greeting
 through the local synthesizer when configured. Leaving the chooser cancels it.
+The chooser can also use the local speech-to-text control. Recording stops the
+greeting, and the transcript can select either of the two modes.
 
 `WorkModePage` plays local examples or receives line-by-line events from a
 configured endpoint on a background thread. `WorkModeReveal` buffers lines

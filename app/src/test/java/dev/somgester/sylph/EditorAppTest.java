@@ -23,6 +23,8 @@ import javafx.stage.Stage;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class EditorAppTest {
 
@@ -127,6 +129,32 @@ class EditorAppTest {
         } finally {
             onFxThread(() -> {
                 app.closeResources();
+                return null;
+            });
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "Take me to Work Mode., work",
+        "I’ll code manually., manual",
+        "Work mode or manual mode., none",
+        "Please don't open Work Mode., none"
+    })
+    void startupVoiceChoosesOnlyAClearMode(String transcript, String expected) throws Exception {
+        var selection = new AtomicReference<>("none");
+        StartupModePage page = onFxThread(() -> new StartupModePage(
+                () -> selection.set("manual"), () -> selection.set("work"), (stop, processing) -> transcript));
+        try {
+            onFxThread(() -> {
+                ((Button) page.lookup("#startup-voice")).fire();
+                return null;
+            });
+            FxTestSupport.await(() -> ((Button) page.lookup("#startup-voice")).getText().equals("Talk"));
+            assertEquals(expected, selection.get());
+        } finally {
+            onFxThread(() -> {
+                page.close();
                 return null;
             });
         }
