@@ -180,6 +180,41 @@ class WorkModeStreamTest {
     }
 
     @Test
+    void sendsLocalAccessTokenOnlyToBundledRoutes() throws IOException {
+        String token = "fixture-access-token-for-work-mode";
+        HttpServer server = server();
+        var headers = new ArrayList<String>();
+        server.createContext("/", exchange -> {
+            try (exchange) {
+                exchange.getRequestBody().readAllBytes();
+                String header = exchange.getRequestHeaders().getFirst("X-Sylph-Work-Token");
+                synchronized (headers) {
+                    headers.add(header);
+                }
+                if (exchange.getRequestURI().getPath().equals("/work") && !token.equals(header)) {
+                    exchange.getResponseHeaders().set("WWW-Authenticate", "SylphLocal");
+                    exchange.sendResponseHeaders(401, -1);
+                } else {
+                    exchange.sendResponseHeaders(200, 0);
+                    exchange.getResponseBody().write("{\"type\":\"done\"}\n".getBytes(StandardCharsets.UTF_8));
+                }
+            }
+        });
+        server.start();
+        try {
+            var denied = new WorkModeStream(endpoint(server), null);
+            assertThrows(WorkModeStream.LocalAccessDenied.class, () -> denied.read("prompt", line -> { }));
+            new WorkModeStream(endpoint(server), token).read("prompt", line -> { });
+            new WorkModeStream(endpoint(server).resolve("/custom"), token).read("prompt", line -> { });
+            synchronized (headers) {
+                assertEquals(java.util.Arrays.asList(null, token, null), headers);
+            }
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void reportsCapacityResponsesAsBusy() throws IOException {
         HttpServer server = server();
         server.createContext("/work", exchange -> {

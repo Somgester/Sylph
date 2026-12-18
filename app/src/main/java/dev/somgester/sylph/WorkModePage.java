@@ -57,6 +57,9 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
 
     private static final String PROMPT_HINT = "Offline preview. Try “Add 12 and 3”, then select a line to explain it.";
 
+    private static final String LOCAL_ACCESS_HINT =
+            "Set the same SYLPH_WORK_MODE_ACCESS_TOKEN for Sylph and the local server.";
+
     private final String endpoint;
 
     private final WorkModeStream configuredStream;
@@ -223,6 +226,8 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
             } catch (WorkModeStream.CredentialsRequired missing) {
                 Platform.runLater(() -> finishStream(response,
                         "Set your " + provider + " key and model in Account settings."));
+            } catch (WorkModeStream.LocalAccessDenied denied) {
+                Platform.runLater(() -> finishStream(response, LOCAL_ACCESS_HINT));
             } catch (WorkModeStream.Busy busy) {
                 Platform.runLater(() -> finishStream(response, "Work Mode is busy. Try again shortly."));
             } catch (IOException failure) {
@@ -411,6 +416,7 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
             String message = switch (task.getException()) {
                 case WorkModeStream.CredentialsRequired missing ->
                         "Set your " + provider + " key and model in Account settings.";
+                case WorkModeStream.LocalAccessDenied denied -> LOCAL_ACCESS_HINT;
                 case WorkModeStream.Busy busy -> "Work Mode is busy. Try again shortly.";
                 default -> "Could not get an answer. Try asking again.";
             };

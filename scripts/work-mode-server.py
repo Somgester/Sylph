@@ -2,7 +2,9 @@
 """Local Work Mode streaming backend."""
 
 import argparse
+import hmac
 import json
+import os
 import re
 from contextlib import closing
 from functools import partial
@@ -32,6 +34,8 @@ EFFORT_GUIDANCE = {
 
 MODEL_ID = re.compile(r"(?:models/)?[A-Za-z0-9._:-]{1,128}")
 
+ACCESS_TOKEN = re.compile(r"[A-Za-z0-9_-]{32,256}")
+
 DEFAULT_MAX_ACTIVE_REQUESTS = 4
 
 
@@ -50,7 +54,9 @@ def demo_provider(prompt):
 
 
 def handler_for(provider, *, provider_name="demo", effort_models=None,
-                max_active_requests=DEFAULT_MAX_ACTIVE_REQUESTS, log_usage=False):
+                max_active_requests=DEFAULT_MAX_ACTIVE_REQUESTS, log_usage=False, access_token=None):
+    if access_token is not None and not ACCESS_TOKEN.fullmatch(access_token):
+        raise ValueError("SYLPH_WORK_MODE_ACCESS_TOKEN must contain 32 to 256 URL-safe characters")
     route = "/work" if provider_name == "demo" else f"/work/{provider_name}"
     model_overrides = dict(effort_models or {})
     active = BoundedSemaphore(max_active_requests)
@@ -67,6 +73,16 @@ def handler_for(provider, *, provider_name="demo", effort_models=None,
             if self.headers.get_all("Host") != [f"127.0.0.1:{self.server.server_port}"] or "Origin" in self.headers:
                 self.send_error(403)
                 return
+            if access_token is not None:
+                tokens = self.headers.get_all("X-Sylph-Work-Token") or []
+                if (len(tokens) != 1 or not ACCESS_TOKEN.fullmatch(tokens[0])
+                        or not hmac.compare_digest(tokens[0], access_token)):
+                    self.send_response(401)
+                    self.send_header("WWW-Authenticate", "SylphLocal")
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
             if self.headers.get_content_type() != "application/json":
                 self.send_error(415)
                 return
@@ -175,9 +191,12 @@ def main():
         parser.error("configure each effort tier only once")
     if effort_models and args.provider == "demo":
         parser.error("--effort-model requires a provider other than demo")
-    handler = handler_for(PROVIDERS.get(args.provider, demo_provider), provider_name=args.provider,
-                          effort_models=effort_models, max_active_requests=args.max_active_requests,
-                          log_usage=args.log_usage)
+    try:
+        handler = handler_for(PROVIDERS.get(args.provider, demo_provider), provider_name=args.provider,
+                              effort_models=effort_models, max_active_requests=args.max_active_requests,
+                              log_usage=args.log_usage, access_token=os.environ.get("SYLPH_WORK_MODE_ACCESS_TOKEN"))
+    except ValueError as invalid:
+        parser.error(str(invalid))
     with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
         path = "/work" if args.provider == "demo" else f"/work/{args.provider}"
         print(f"Sylph Work Mode ({args.provider}) listening at http://127.0.0.1:{server.server_port}{path}", flush=True)

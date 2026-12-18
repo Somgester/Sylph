@@ -15,6 +15,8 @@ import java.util.function.Consumer;
 
 final class WorkModeStream {
 
+    static final String ACCESS_TOKEN_ENV = "SYLPH_WORK_MODE_ACCESS_TOKEN";
+
     private static final int MAX_EVENT_LENGTH = 8192;
 
     private static final int MAX_LINES = 500;
@@ -24,6 +26,13 @@ final class WorkModeStream {
     private record Event(String type, Integer line, String code, String explanation) { }
 
     private final URI endpoint;
+
+    private final String accessToken;
+
+    static final class LocalAccessDenied extends IOException {
+
+        private static final long serialVersionUID = 1L;
+    }
 
     static final class CredentialsRequired extends IOException {
 
@@ -36,11 +45,16 @@ final class WorkModeStream {
     }
 
     WorkModeStream(URI endpoint) {
+        this(endpoint, System.getenv(ACCESS_TOKEN_ENV));
+    }
+
+    WorkModeStream(URI endpoint, String accessToken) {
         if (!AuthConfiguration.safeEndpoint(endpoint)
                 || endpoint.getRawQuery() != null) {
             throw new IllegalArgumentException("Work Mode requires an HTTPS or loopback HTTP endpoint.");
         }
         this.endpoint = endpoint;
+        this.accessToken = isLocalDemo() || localProvider() != null ? accessToken : null;
     }
 
     void read(String prompt, Consumer<WorkModeReveal.Line> receive) throws IOException {
@@ -91,8 +105,11 @@ final class WorkModeStream {
         if (credentials != null && provider != credentials.provider()) {
             throw new IllegalArgumentException("Credentials require a matching local Work Mode provider.");
         }
+        if (accessToken != null && !accessToken.matches("[A-Za-z0-9_-]{32,256}")) {
+            throw new LocalAccessDenied();
+        }
         var url = endpoint.toURL();
-        var connection = (HttpURLConnection) (provider != null
+        var connection = (HttpURLConnection) (provider != null || isLocalDemo()
                 ? url.openConnection(Proxy.NO_PROXY) : url.openConnection());
         connection.setConnectTimeout(5000);
         connection.setReadTimeout(30000);
@@ -101,6 +118,9 @@ final class WorkModeStream {
         connection.setDoOutput(true);
         connection.setRequestProperty("Content-Type", "application/json");
         connection.setRequestProperty("Accept", "application/x-ndjson");
+        if (accessToken != null) {
+            connection.setRequestProperty("X-Sylph-Work-Token", accessToken);
+        }
         if (credentials != null) {
             connection.setRequestProperty("Authorization", "Bearer " + credentials.key());
             connection.setRequestProperty("X-Sylph-Model", credentials.model());
@@ -113,6 +133,10 @@ final class WorkModeStream {
                 body.write(request);
             }
             int status = connection.getResponseCode();
+            if (status == 401 && (provider != null || isLocalDemo())
+                    && "SylphLocal".equals(connection.getHeaderField("WWW-Authenticate"))) {
+                throw new LocalAccessDenied();
+            }
             if (status == 401 && provider != null && credentials == null) {
                 throw new CredentialsRequired();
             }

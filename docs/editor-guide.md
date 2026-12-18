@@ -156,6 +156,17 @@ Start the backend with `--log-usage` to write each valid request's provider,
 effort, outcome, and duration to standard error. These records omit prompts,
 generated text, model IDs, and credentials.
 
+To require a local access token, set `SYLPH_WORK_MODE_ACCESS_TOKEN` to the same
+random value in the environments that launch Sylph and the Python backend.
+For example, export a token before launching both processes from the same shell:
+
+```sh
+export SYLPH_WORK_MODE_ACCESS_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+```
+
+Sylph sends the token to the bundled routes at `http://127.0.0.1`. Provider
+API keys still come from Account Settings.
+
 The server also has Claude and Gemini Developer API adapters. The startup line
 prints the matching route for the selected provider. Sylph sends credentials
 only to the matching loopback route, and the local server forwards the key for

@@ -65,6 +65,7 @@ final class TerminalSession implements AutoCloseable {
         this.directory = directory.toAbsolutePath().normalize();
         this.command = List.copyOf(command);
         this.environment = new HashMap<>(environment);
+        this.environment.remove(WorkModeStream.ACCESS_TOKEN_ENV);
         this.environment.put("TERM", "xterm-256color");
         this.environment.put("COLORTERM", "truecolor");
         this.environment.put("TERM_PROGRAM", "Sylph");

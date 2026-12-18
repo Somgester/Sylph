@@ -152,6 +152,25 @@ class WorkModeServerTest(unittest.TestCase):
             self.assertGreaterEqual(event.pop("duration_ms"), 0)
             self.assertEqual({"provider": "openai", "effort": "somgester", "outcome": event["outcome"]}, event)
 
+    def test_local_access_token_blocks_requests_before_provider_runs(self):
+        token = "fixture-access-token-for-work-mode"
+        prompts = []
+
+        def provider(prompt):
+            prompts.append(prompt)
+            yield "int result = 1;", "Example"
+
+        self.server.RequestHandlerClass = BACKEND["handler_for"](provider, access_token=token)
+        for headers in ({}, {"X-Sylph-Work-Token": "incorrect"}):
+            with self.post('{"prompt":"first"}', **headers) as response:
+                self.assertEqual(401, response.status)
+                self.assertEqual("SylphLocal", response.getheader("WWW-Authenticate"))
+                self.assertEqual(b"", response.read())
+        with self.post('{"prompt":"allowed"}', **{"X-Sylph-Work-Token": token}) as response:
+            self.assertEqual(200, response.status)
+            self.assertEqual({"type": "done"}, json.loads(response.read().splitlines()[-1]))
+        self.assertEqual(["allowed"], prompts)
+
     def test_effort_model_argument_accepts_only_known_tiers_and_model_ids(self):
         parse = BACKEND["effort_model"]
         self.assertEqual(("somgester", "models/fixture"), parse("somgester=models/fixture"))
