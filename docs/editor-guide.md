@@ -96,7 +96,8 @@ Recording stops after 30 seconds if you leave it running. Sylph transcribes
 the audio locally and adds the text to your prompt for review. Click
 **Run prompt** when you are ready to submit it.
 
-When running a source checkout, set `SYLPH_STT_EXECUTABLE` and
+On Linux, `./run.sh` also uses the voice files from an installed Sylph release.
+To use different files, set `SYLPH_STT_EXECUTABLE` and
 `SYLPH_STT_MODEL` to the absolute paths of your [whisper.cpp](https://github.com/ggml-org/whisper.cpp)
 executable and local model. The same variables can override the release defaults.
 
@@ -111,8 +112,8 @@ appears. Sylph speaks one sentence at a time and waits before showing the
 next line. Incoming code can keep buffering. Pausing stops the current
 speech. Resuming speaks explanations for newly revealed lines.
 
-When running a source checkout or using a different synthesizer executable,
-set `SYLPH_TTS_EXECUTABLE` to the absolute path of
+On Linux, `./run.sh` also uses the installed synthesizer. To use a different
+executable, set `SYLPH_TTS_EXECUTABLE` to the absolute path of
 [`espeak-ng`](https://github.com/espeak-ng/espeak-ng) before starting Sylph.
 
 ### Work Mode streaming endpoint

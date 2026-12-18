@@ -91,15 +91,37 @@ class DesktopTest(unittest.TestCase):
         gradle = self.project / "gradlew"
         gradle.write_text(f"#!{sys.executable}\n" + '''
 import json, os, sys
-print(json.dumps({"root": os.environ.get("SYLPH_UPDATE_ROOT"), "arguments": sys.argv[1:]}))
+print(json.dumps({
+    "root": os.environ.get("SYLPH_UPDATE_ROOT"),
+    "arguments": sys.argv[1:],
+    "voice": [os.environ.get(key) for key in ("SYLPH_STT_EXECUTABLE", "SYLPH_STT_MODEL", "SYLPH_TTS_EXECUTABLE")],
+}))
 ''')
         gradle.chmod(0o755)
-        result = subprocess.run(["/bin/bash", str(self.project / "run.sh"), "--args=path with spaces"],
-                                cwd=self.directory, env=self.env, capture_output=True, text=True, timeout=10)
-        self.assertEqual(0, result.returncode, result.stderr)
-        data = json.loads(result.stdout)
+        keys = ("SYLPH_STT_EXECUTABLE", "SYLPH_STT_MODEL", "SYLPH_TTS_EXECUTABLE")
+        env = {key: value for key, value in self.env.items() if key not in keys}
+
+        def launch():
+            result = subprocess.run(["/bin/bash", str(self.project / "run.sh"), "--args=path with spaces"],
+                                    cwd=self.directory, env=env, capture_output=True, text=True, timeout=10)
+            self.assertEqual(0, result.returncode, result.stderr)
+            return json.loads(result.stdout)
+
+        data = launch()
         self.assertEqual(str(self.project), data["root"])
         self.assertEqual([":app:run", "--no-configuration-cache", "--args=path with spaces"], data["arguments"])
+        self.assertEqual([None] * len(keys), data["voice"])
+
+        voice = self.data / "sylph/current/voice"
+        voice.mkdir(parents=True)
+        files = [voice / name for name in ("whisper-cli", "ggml-tiny.en-q5_1.bin", "espeak-ng")]
+        for path in files:
+            path.touch()
+        files[0].chmod(0o755)
+        files[2].chmod(0o755)
+        self.assertEqual([str(path) for path in files], launch()["voice"])
+        env[keys[1]] = str(self.directory / "my model.bin")
+        self.assertEqual([str(files[0]), env[keys[1]], str(files[2])], launch()["voice"])
 
 
 if __name__ == "__main__":
