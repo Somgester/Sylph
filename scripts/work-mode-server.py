@@ -8,6 +8,7 @@ from contextlib import closing
 from functools import partial
 from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import BoundedSemaphore
 
 from work_mode_claude import claude_provider
 from work_mode_gemini import gemini_provider
@@ -30,6 +31,8 @@ EFFORT_GUIDANCE = {
 
 MODEL_ID = re.compile(r"(?:models/)?[A-Za-z0-9._:-]{1,128}")
 
+DEFAULT_MAX_ACTIVE_REQUESTS = 4
+
 
 def effort_model(value):
     tier, _, model = value.partition("=")
@@ -45,9 +48,11 @@ def demo_provider(prompt):
     yield f"int utf16Units = {units};", "Count the UTF-16 units Java uses to represent your prompt."
 
 
-def handler_for(provider, *, provider_name="demo", effort_models=None):
+def handler_for(provider, *, provider_name="demo", effort_models=None,
+                max_active_requests=DEFAULT_MAX_ACTIVE_REQUESTS):
     route = "/work" if provider_name == "demo" else f"/work/{provider_name}"
     model_overrides = dict(effort_models or {})
+    active = BoundedSemaphore(max_active_requests)
 
     class WorkModeHandler(BaseHTTPRequestHandler):
         def setup(self):
@@ -102,11 +107,20 @@ def handler_for(provider, *, provider_name="demo", effort_models=None):
                 selected = partial(provider, api_key=auth[0][7:], model=model)
                 if guidance := EFFORT_GUIDANCE[effort]:
                     prompt = f"{guidance}\n\n{prompt}"
-            self.send_response(200)
-            self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
+            if not active.acquire(blocking=False):
+                self.send_error(429, "Work Mode is busy")
+                return
             try:
+                self.stream_response(selected, prompt)
+            finally:
+                active.release()
+
+        def stream_response(self, selected, prompt):
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
                 with closing(selected(prompt)) as lines:
                     for number, (code, explanation) in enumerate(lines, start=1):
                         if number > 500 or not isinstance(code, str) or "\r" in code or "\n" in code:
@@ -135,14 +149,18 @@ def main():
     parser.add_argument("--provider", choices=("demo", *PROVIDERS), default="demo")
     parser.add_argument("--effort-model", metavar="TIER=MODEL", action="append", type=effort_model, default=[],
                         help="use a specific model for a Work Mode effort tier (repeatable)")
+    parser.add_argument("--max-active-requests", type=int, default=DEFAULT_MAX_ACTIVE_REQUESTS,
+                        help="maximum simultaneous responses (default: %(default)s)")
     args = parser.parse_args()
+    if args.max_active_requests < 1:
+        parser.error("--max-active-requests must be positive")
     effort_models = dict(args.effort_model)
     if len(effort_models) != len(args.effort_model):
         parser.error("configure each effort tier only once")
     if effort_models and args.provider == "demo":
         parser.error("--effort-model requires a provider other than demo")
     handler = handler_for(PROVIDERS.get(args.provider, demo_provider), provider_name=args.provider,
-                          effort_models=effort_models)
+                          effort_models=effort_models, max_active_requests=args.max_active_requests)
     with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
         path = "/work" if args.provider == "demo" else f"/work/{args.provider}"
         print(f"Sylph Work Mode ({args.provider}) listening at http://127.0.0.1:{server.server_port}{path}", flush=True)

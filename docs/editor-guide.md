@@ -149,6 +149,10 @@ To use a different model for Somgester, start the backend with
 Repeat `--effort-model` to configure other tiers. Follow-up questions and
 requests without an effort field use the Account Settings model.
 
+The backend handles four simultaneous responses by default. Set
+`--max-active-requests` to change that limit. If all slots are in use, Work Mode
+asks you to try again. A streamed response and its follow-up each need a slot.
+
 The server also has Claude and Gemini Developer API adapters. The startup line
 prints the matching route for the selected provider. Sylph sends credentials
 only to the matching loopback route, and the local server forwards the key for

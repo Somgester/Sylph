@@ -223,6 +223,8 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
             } catch (WorkModeStream.CredentialsRequired missing) {
                 Platform.runLater(() -> finishStream(response,
                         "Set your " + provider + " key and model in Account settings."));
+            } catch (WorkModeStream.Busy busy) {
+                Platform.runLater(() -> finishStream(response, "Work Mode is busy. Try again shortly."));
             } catch (IOException failure) {
                 Platform.runLater(() -> finishStream(response, "Could not complete the Work Mode response."));
             }
@@ -406,9 +408,13 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
         });
         task.setOnFailed(event -> {
             followUp = null;
-            answer.setText(task.getException() instanceof WorkModeStream.CredentialsRequired
-                    ? "Set your " + provider + " key and model in Account settings."
-                    : "Could not get an answer. Try asking again.");
+            String message = switch (task.getException()) {
+                case WorkModeStream.CredentialsRequired missing ->
+                        "Set your " + provider + " key and model in Account settings.";
+                case WorkModeStream.Busy busy -> "Work Mode is busy. Try again shortly.";
+                default -> "Could not get an answer. Try asking again.";
+            };
+            answer.setText(message);
         });
         Thread.ofVirtual().name("sylph-work-follow-up").start(task);
     }

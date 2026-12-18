@@ -30,6 +30,11 @@ final class WorkModeStream {
         private static final long serialVersionUID = 1L;
     }
 
+    static final class Busy extends IOException {
+
+        private static final long serialVersionUID = 1L;
+    }
+
     WorkModeStream(URI endpoint) {
         if (!AuthConfiguration.safeEndpoint(endpoint)
                 || endpoint.getRawQuery() != null) {
@@ -110,6 +115,9 @@ final class WorkModeStream {
             int status = connection.getResponseCode();
             if (status == 401 && provider != null && credentials == null) {
                 throw new CredentialsRequired();
+            }
+            if (status == 429) {
+                throw new Busy();
             }
             if (status != 200) {
                 throw new IOException("Work Mode server returned HTTP " + status + ".");

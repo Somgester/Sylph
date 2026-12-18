@@ -5,6 +5,7 @@ import json
 import runpy
 import threading
 import unittest
+from contextlib import closing
 from email.message import Message
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -68,6 +69,32 @@ class WorkModeServerTest(unittest.TestCase):
             with self.subTest(status=status), self.post(body, **headers) as response:
                 self.assertEqual(status, response.status)
                 response.read()
+
+    def test_rejects_requests_at_capacity_and_accepts_them_after_completion(self):
+        prompts = []
+
+        def provider(prompt):
+            prompts.append(prompt)
+            yield "int result = 1;", "Example"
+            self.release.wait(5)
+
+        self.server.RequestHandlerClass = BACKEND["handler_for"](provider, max_active_requests=1)
+        with self.post('{"prompt":"first"}') as first:
+            self.assertEqual(200, first.status)
+            self.assertEqual("line", json.loads(first.readline())["type"])
+            with closing(http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)) as second:
+                second.request("POST", "/work", '{"prompt":"second"}', {"Content-Type": "application/json"})
+                with second.getresponse() as rejected:
+                    self.assertEqual(429, rejected.status)
+                    rejected.read()
+            self.assertEqual(["first"], prompts)
+            self.release.set()
+            self.assertEqual({"type": "done"}, json.loads(first.readline()))
+            self.assertEqual(b"", first.read())
+        with self.post('{"prompt":"retry"}') as retry:
+            self.assertEqual(200, retry.status)
+            self.assertEqual({"type": "done"}, json.loads(retry.read().splitlines()[-1]))
+        self.assertEqual(["first", "retry"], prompts)
 
     def test_each_provider_uses_only_the_credentials_for_each_request(self):
         def provider(prompt, *, api_key, model):

@@ -180,6 +180,24 @@ class WorkModeStreamTest {
     }
 
     @Test
+    void reportsCapacityResponsesAsBusy() throws IOException {
+        HttpServer server = server();
+        server.createContext("/work", exchange -> {
+            try (exchange) {
+                exchange.getRequestBody().readAllBytes();
+                exchange.sendResponseHeaders(429, -1);
+            }
+        });
+        server.start();
+        try {
+            var stream = new WorkModeStream(endpoint(server));
+            assertThrows(WorkModeStream.Busy.class, () -> stream.read("prompt", line -> { }));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void rejectsTruncatedResponsesAndOutOfOrderLines() throws IOException {
         var response = new AtomicReference<>(line(1, "int x = 0;"));
         HttpServer server = server();
