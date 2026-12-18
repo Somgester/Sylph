@@ -88,6 +88,16 @@ The answer appears in the bubble while incoming code continues to buffer.
 **Resume** continues the original reveal. **Play example** and the local
 demo at `http://127.0.0.1:8765/work` use local follow-up answers.
 
+### Local voice input
+
+With [whisper.cpp](https://github.com/ggml-org/whisper.cpp) installed, set
+`SYLPH_STT_EXECUTABLE` and `SYLPH_STT_MODEL` to the absolute paths of
+`whisper-cli` and its local model file before starting Sylph. In Work Mode,
+click **Talk**, speak into the default microphone, then click **Stop**.
+Recording stops after 30 seconds if you leave it running. Sylph transcribes
+the audio locally and adds the text to your prompt for review. Click
+**Run prompt** when you are ready to submit it.
+
 ### Work Mode streaming endpoint
 
 For provider-backed prompts, use **Effort** to choose Low, Medium, High, Max,

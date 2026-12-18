@@ -66,6 +66,8 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
 
     private final WorkModeCredentials credentials;
 
+    private final WorkModeVoiceInput voice;
+
     private final Label hint = new Label(PROMPT_HINT);
 
     private VBox openLine;
@@ -93,6 +95,10 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
     }
 
     WorkModePage(Runnable onBack, String endpoint, WorkModeCredentials credentials) {
+        this(onBack, endpoint, credentials, LocalSpeechToText.configured());
+    }
+
+    WorkModePage(Runnable onBack, String endpoint, WorkModeCredentials credentials, WorkModeVoiceInput.Speech speech) {
         this.endpoint = endpoint;
         configuredStream = parseEndpoint(endpoint);
         this.credentials = credentials;
@@ -129,6 +135,10 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
         prompt.setId("work-mode-prompt");
         prompt.setAccessibleText("Work Mode prompt");
         prompt.setPromptText(hasEndpoint() ? "Describe the code you want" : "Add 12 and 3");
+        voice = speech == null ? null : new WorkModeVoiceInput(prompt, hint::setText, speech);
+        if (voice != null) {
+            heading.getChildren().add(1, voice);
+        }
         Button submit = new Button("Run prompt");
         submit.setId("work-mode-submit");
         submit.getStyleClass().add("work-mode-play");
@@ -448,6 +458,9 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
     @Override
     public void close() {
         timer.stop();
+        if (voice != null) {
+            voice.close();
+        }
         cancelStream();
         cancelFollowUp();
         reveal = null;
