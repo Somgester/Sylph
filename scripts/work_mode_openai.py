@@ -1,7 +1,7 @@
 """Translate OpenAI Responses API events into Work Mode code and explanations."""
 
 import re
-from functools import partial
+from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from work_mode_provider_stream import SYSTEM_PROMPT, decode_lines, open_stream
@@ -10,6 +10,15 @@ from work_mode_provider_stream import SYSTEM_PROMPT, decode_lines, open_stream
 def openai_provider(prompt, *, api_key, model):
     yield from responses_provider(prompt, api_key=api_key, model=model,
                                   host="api.openai.com", path="/v1/responses")
+
+
+@dataclass(frozen=True)
+class BifrostEndpoint:
+    host: str
+    path: str
+
+    def __call__(self, prompt, *, api_key, model):
+        return responses_provider(prompt, api_key=api_key, model=model, host=self.host, path=self.path)
 
 
 def bifrost_provider(endpoint):
@@ -25,7 +34,7 @@ def bifrost_provider(endpoint):
     if (url.scheme != "https" or not url.hostname or url.username is not None
             or url.netloc.endswith(":") or port == 0 or url.path in {"", "/"} or url.path.startswith("//")):
         raise ValueError(invalid_endpoint)
-    return partial(responses_provider, host=url.netloc, path=url.path)
+    return BifrostEndpoint(url.netloc, url.path)
 
 
 def responses_provider(prompt, *, api_key, model, host, path):

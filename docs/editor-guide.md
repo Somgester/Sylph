@@ -210,6 +210,9 @@ Save it for this session, then run a prompt in Work Mode. The desktop sends the 
 only to the matching loopback route. The local server forwards it to the gateway
 configured at startup.
 
+Account Settings shows the host reported by the local server. The host check
+uses no provider key and sends no prompt.
+
 Work Mode reports rejected gateway keys, denied access, and usage limits in the
 prompt and follow-up views. It omits the gateway’s raw error response.
 

@@ -1,6 +1,8 @@
 package dev.somgester.sylph;
 
+import java.io.IOException;
 import javafx.beans.binding.Bindings;
+import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -35,7 +37,10 @@ final class AccountPage extends ScrollPane implements AutoCloseable {
 
     private final Hyperlink openBrowser = new Hyperlink("Open browser again");
 
-    AccountPage(AccountController controller, Runnable onBack, WorkModeCredentials credentials) {
+    private Task<String> gatewayLookup;
+
+    AccountPage(AccountController controller, Runnable onBack, WorkModeCredentials credentials,
+            WorkModeStream workMode) {
         setId("account-page");
         setFitToWidth(true);
         setFitToHeight(true);
@@ -105,7 +110,7 @@ final class AccountPage extends ScrollPane implements AutoCloseable {
         card.getStyleClass().add("account-card");
         Label privacy = label("Your sign-in session ends when you close Sylph. Your files stay on this device.",
                 "settings-description");
-        VBox content = new VBox(16, heading, card, privacy, providerSettings(credentials));
+        VBox content = new VBox(16, heading, card, privacy, providerSettings(credentials, workMode));
         content.setMaxWidth(540);
         StackPane layout = new StackPane(content);
         layout.setAlignment(Pos.TOP_CENTER);
@@ -113,14 +118,15 @@ final class AccountPage extends ScrollPane implements AutoCloseable {
         setContent(layout);
     }
 
-    private static VBox providerSettings(WorkModeCredentials credentials) {
+    private VBox providerSettings(WorkModeCredentials credentials, WorkModeStream workMode) {
         Label title = label("Work Mode API keys", "account-name");
         var provider = new ComboBox<WorkModeCredentials.Provider>();
         provider.setId("account-provider");
         provider.setAccessibleText("Work Mode provider");
         provider.setMaxWidth(Double.MAX_VALUE);
         provider.getItems().setAll(WorkModeCredentials.Provider.values());
-        provider.setValue(WorkModeCredentials.Provider.OPENAI);
+        boolean usesBifrost = workMode != null && workMode.localProvider() == WorkModeCredentials.Provider.BIFROST;
+        provider.setValue(usesBifrost ? WorkModeCredentials.Provider.BIFROST : WorkModeCredentials.Provider.OPENAI);
         PasswordField key = new PasswordField();
         key.setId("account-provider-key");
         key.setPromptText("Paste your key");
@@ -130,10 +136,22 @@ final class AccountPage extends ScrollPane implements AutoCloseable {
         model.setPromptText("Exact ID from your provider");
         model.setAccessibleText("Model ID");
         Label modelHelp = label("Use the exact ID from your provider’s model list.", "settings-description");
-        Label gatewayHelp = label("Work Mode uses the Bifrost endpoint configured on the local server.",
-                "settings-description");
+        Label gatewayHelp = label("", "settings-description");
+        gatewayHelp.setId("account-bifrost-host");
         gatewayHelp.visibleProperty().bind(provider.valueProperty().isEqualTo(WorkModeCredentials.Provider.BIFROST));
         gatewayHelp.managedProperty().bind(gatewayHelp.visibleProperty());
+        Runnable refreshGateway = () -> {
+            cancelGatewayLookup();
+            if (getScene() != null && provider.getValue() == WorkModeCredentials.Provider.BIFROST) {
+                if (usesBifrost) {
+                    loadGatewayHost(workMode, gatewayHelp);
+                } else {
+                    gatewayHelp.setText("Point Work Mode at the local Bifrost route to check the gateway host.");
+                }
+            }
+        };
+        provider.valueProperty().addListener((observable, previous, selected) -> refreshGateway.run());
+        sceneProperty().addListener((observable, previous, scene) -> refreshGateway.run());
         Label feedback = label("", "settings-description");
         Runnable refresh = () -> {
             var entry = credentials.current(provider.getValue());
@@ -175,6 +193,35 @@ final class AccountPage extends ScrollPane implements AutoCloseable {
         return card;
     }
 
+    private void loadGatewayHost(WorkModeStream workMode, Label gatewayHelp) {
+        gatewayHelp.setText("Checking the Bifrost gateway host…");
+        Task<String> task = new Task<>() {
+            @Override
+            protected String call() throws IOException {
+                return workMode.bifrostGatewayHost();
+            }
+        };
+        gatewayLookup = task;
+        task.setOnSucceeded(event -> {
+            gatewayLookup = null;
+            gatewayHelp.setText("Bifrost gateway at " + task.getValue());
+        });
+        task.setOnFailed(event -> {
+            gatewayLookup = null;
+            gatewayHelp.setText("Could not check the Bifrost host. Check the local Work Mode server.");
+        });
+        Thread.ofVirtual().name("sylph-bifrost-host").start(task);
+    }
+
+    private void cancelGatewayLookup() {
+        if (gatewayLookup != null) {
+            gatewayLookup.setOnSucceeded(null);
+            gatewayLookup.setOnFailed(null);
+            gatewayLookup.cancel();
+            gatewayLookup = null;
+        }
+    }
+
     private static VBox providerField(String name, Control input) {
         Label title = label(name, "account-provider-label");
         title.setLabelFor(input);
@@ -183,6 +230,7 @@ final class AccountPage extends ScrollPane implements AutoCloseable {
 
     @Override
     public void close() {
+        cancelGatewayLookup();
         identity.textProperty().unbind();
         detail.textProperty().unbind();
         avatar.textProperty().unbind();

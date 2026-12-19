@@ -43,7 +43,7 @@ class WorkModeStreamTest {
         String model = provider == WorkModeCredentials.Provider.BIFROST ? "fabric/team/coding-model" : "fixture-model";
         FxTestSupport.onFxThread(() -> {
             try (var controller = new AccountController(null, uri -> { });
-                    var account = new AccountPage(controller, () -> { }, credentials)) {
+                    var account = new AccountPage(controller, () -> { }, credentials, null)) {
                 new Scene(account, 650, 550);
                 account.applyCss();
                 account.layout();
@@ -109,6 +109,52 @@ class WorkModeStreamTest {
         assertThrows(IllegalArgumentException.class, () -> credentials.set(bifrost, "key", "a/" + "b".repeat(127)));
         assertThrows(IllegalArgumentException.class,
                 () -> credentials.set(WorkModeCredentials.Provider.OPENAI, "key", "fabric/model"));
+    }
+
+    @Test
+    void accountSettingsShowTheBifrostHostWithoutSendingTheProviderKey() throws Exception {
+        var received = new AtomicReference<List<String>>();
+        String token = "fixture-local-access-token-for-work-mode";
+        HttpServer server = server();
+        server.createContext("/work/bifrost", exchange -> {
+            try (exchange) {
+                var headers = exchange.getRequestHeaders();
+                received.set(List.of(exchange.getRequestMethod(), headers.getFirst("X-Sylph-Work-Token"),
+                        Boolean.toString(headers.containsKey("Authorization"))));
+                exchange.getResponseHeaders().set("X-Sylph-Bifrost-Host", "gateway.example:8443");
+                exchange.sendResponseHeaders(204, -1);
+            }
+        });
+        server.start();
+        var controller = FxTestSupport.onFxThread(() -> new AccountController(null, uri -> { }));
+        try {
+            var scene = FxTestSupport.onFxThread(() -> {
+                var credentials = new WorkModeCredentials();
+                credentials.set(WorkModeCredentials.Provider.BIFROST, "fixture-key", "fabric/model");
+                var stream = new WorkModeStream(endpoint(server).resolve("/work/bifrost"), token);
+                var account = new AccountPage(controller, () -> { }, credentials, stream);
+                var result = new Scene(account, 650, 550);
+                account.applyCss();
+                account.layout();
+                return result;
+            });
+            try {
+                FxTestSupport.await(() -> "Bifrost gateway at gateway.example:8443"
+                        .equals(((Label) scene.lookup("#account-bifrost-host")).getText()));
+                assertEquals(List.of("GET", token, "false"), received.get());
+            } finally {
+                FxTestSupport.onFxThread(() -> {
+                    ((AccountPage) scene.getRoot()).close();
+                    return null;
+                });
+            }
+        } finally {
+            FxTestSupport.onFxThread(() -> {
+                controller.close();
+                return null;
+            });
+            server.stop(0);
+        }
     }
 
     @Test

@@ -265,7 +265,8 @@ public class EditorApp extends Application {
                 }
             });
         }
-        accountPage = new AccountPage(account, this::showEditor, workModeCredentials);
+        accountPage = new AccountPage(account, this::showEditor, workModeCredentials,
+                WorkModeStream.configured(System.getenv("SYLPH_WORK_MODE_URL")));
         chrome.accountMenu().connect(account);
         Scene scene = new Scene(root, 1100, 700);
         stage.setScene(scene);

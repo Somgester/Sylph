@@ -57,7 +57,8 @@ def demo_provider(prompt):
 
 
 def handler_for(provider, *, provider_name="demo", effort_models=None,
-                max_active_requests=DEFAULT_MAX_ACTIVE_REQUESTS, log_usage=False, access_token=None):
+                max_active_requests=DEFAULT_MAX_ACTIVE_REQUESTS, log_usage=False, access_token=None,
+                gateway_host=None):
     if access_token is not None and not ACCESS_TOKEN.fullmatch(access_token):
         raise ValueError("SYLPH_WORK_MODE_ACCESS_TOKEN must contain 32 to 256 URL-safe characters")
     route = "/work" if provider_name == "demo" else f"/work/{provider_name}"
@@ -70,13 +71,10 @@ def handler_for(provider, *, provider_name="demo", effort_models=None,
             self.request.settimeout(10)
             super().setup()
 
-        def do_POST(self):
-            if self.path != route:
-                self.send_error(404)
-                return
+        def local_request_allowed(self):
             if self.headers.get_all("Host") != [f"127.0.0.1:{self.server.server_port}"] or "Origin" in self.headers:
                 self.send_error(403)
-                return
+                return False
             if access_token is not None:
                 tokens = self.headers.get_all("X-Sylph-Work-Token") or []
                 if (len(tokens) != 1 or not ACCESS_TOKEN.fullmatch(tokens[0])
@@ -86,7 +84,25 @@ def handler_for(provider, *, provider_name="demo", effort_models=None,
                     self.send_header("Cache-Control", "no-store")
                     self.send_header("Content-Length", "0")
                     self.end_headers()
-                    return
+                    return False
+            return True
+
+        def do_GET(self):
+            if self.path != route or provider_name != "bifrost" or gateway_host is None:
+                self.send_error(404)
+                return
+            if self.local_request_allowed():
+                self.send_response(204)
+                self.send_header("X-Sylph-Bifrost-Host", gateway_host)
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+
+        def do_POST(self):
+            if self.path != route:
+                self.send_error(404)
+                return
+            if not self.local_request_allowed():
+                return
             if self.headers.get_content_type() != "application/json":
                 self.send_error(415)
                 return
@@ -205,13 +221,16 @@ def main():
     if effort_models and args.provider == "demo":
         parser.error("--effort-model requires a provider other than demo")
     try:
+        gateway_host = None
         if args.provider == "bifrost":
             provider = bifrost_provider(os.environ.get("SYLPH_WORK_MODE_BIFROST_URL"))
+            gateway_host = provider.host
         else:
             provider = PROVIDERS.get(args.provider, demo_provider)
         handler = handler_for(provider, provider_name=args.provider,
                               effort_models=effort_models, max_active_requests=args.max_active_requests,
-                              log_usage=args.log_usage, access_token=os.environ.get("SYLPH_WORK_MODE_ACCESS_TOKEN"))
+                              log_usage=args.log_usage, access_token=os.environ.get("SYLPH_WORK_MODE_ACCESS_TOKEN"),
+                              gateway_host=gateway_host)
     except ValueError as invalid:
         parser.error(str(invalid))
     with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:

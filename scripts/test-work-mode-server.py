@@ -262,6 +262,24 @@ class WorkModeServerTest(unittest.TestCase):
                     self.assertEqual([{"type": "error", "error": error}] if error else [], events)
                 connect.return_value.close.assert_called_once()
 
+    def test_bifrost_reports_only_the_gateway_host_to_local_clients(self):
+        token = "fixture-access-token-for-work-mode"
+        provider = bifrost_provider("https://gateway.example:8443/private/responses")
+        self.server.RequestHandlerClass = BACKEND["handler_for"](
+            provider, provider_name="bifrost", access_token=token, gateway_host=provider.host)
+        for extra, status in (({"Origin": "https://other.example"}, 403),
+                              ({"Host": "other.example"}, 403),
+                              ({"X-Sylph-Work-Token": "wrong"}, 401), ({}, 204)):
+            headers = {"X-Sylph-Work-Token": token, **extra}
+            with self.subTest(status=status), patch("work_mode_provider_stream.http.client.HTTPSConnection") as upstream:
+                self.connection.request("GET", "/work/bifrost", headers=headers)
+                with self.connection.getresponse() as response:
+                    self.assertEqual(status, response.status)
+                    self.assertEqual("gateway.example:8443" if status == 204 else None,
+                                     response.getheader("X-Sylph-Bifrost-Host"))
+                    self.assertNotIn(b"/private/responses", response.read())
+                upstream.assert_not_called()
+
 
 class ProviderTest(unittest.TestCase):
     @staticmethod

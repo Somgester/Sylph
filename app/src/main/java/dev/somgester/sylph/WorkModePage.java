@@ -2,7 +2,6 @@ package dev.somgester.sylph;
 
 import com.google.gson.Gson;
 import java.io.IOException;
-import java.net.URI;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
@@ -115,7 +114,7 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
     WorkModePage(Runnable onBack, String endpoint, WorkModeCredentials credentials,
             WorkModeVoiceInput.Speech speech, WorkModeSpeechPlayback.Voice speaker) {
         this.endpoint = endpoint;
-        configuredStream = parseEndpoint(endpoint);
+        configuredStream = WorkModeStream.configured(endpoint);
         this.credentials = credentials;
         localSpeaker = speaker;
         setId("work-mode-page");
@@ -219,14 +218,6 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
         hint.setText(promptHint());
         incoming = steps.iterator();
         timer.playFromStart();
-    }
-
-    private static WorkModeStream parseEndpoint(String endpoint) {
-        try {
-            return endpoint == null || endpoint.isBlank() ? null : new WorkModeStream(URI.create(endpoint.strip()));
-        } catch (IllegalArgumentException invalid) {
-            return null;
-        }
     }
 
     private void startStream(String prompt) {

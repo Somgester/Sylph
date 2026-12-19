@@ -71,6 +71,14 @@ final class WorkModeStream {
         this.accessToken = isLocalDemo() || localProvider() != null ? accessToken : null;
     }
 
+    static WorkModeStream configured(String endpoint) {
+        try {
+            return endpoint == null || endpoint.isBlank() ? null : new WorkModeStream(URI.create(endpoint.strip()));
+        } catch (IllegalArgumentException invalid) {
+            return null;
+        }
+    }
+
     void read(String prompt, Consumer<WorkModeReveal.Line> receive) throws IOException {
         read(prompt, null, receive);
     }
@@ -107,6 +115,45 @@ final class WorkModeStream {
         return null;
     }
 
+    String bifrostGatewayHost() throws IOException {
+        if (localProvider() != WorkModeCredentials.Provider.BIFROST) {
+            throw new IOException("Work Mode is not configured for local Bifrost.");
+        }
+        validateAccessToken();
+        var connection = (HttpURLConnection) endpoint.toURL().openConnection(Proxy.NO_PROXY);
+        try {
+            connection.setConnectTimeout(2000);
+            connection.setReadTimeout(2000);
+            connection.setUseCaches(false);
+            connection.setInstanceFollowRedirects(false);
+            if (accessToken != null) {
+                connection.setRequestProperty("X-Sylph-Work-Token", accessToken);
+            }
+            if (connection.getResponseCode() != 204) {
+                throw new IOException("The local Work Mode server did not report a Bifrost host.");
+            }
+            String host = connection.getHeaderField("X-Sylph-Bifrost-Host");
+            if (host != null && host.length() <= 260) {
+                URI address = URI.create("https://" + host);
+                if (address.getHost() != null && address.getUserInfo() == null && host.equals(address.getRawAuthority())
+                        && address.getPort() != 0 && address.getPort() <= 65535) {
+                    return host;
+                }
+            }
+            throw new IOException("The local Work Mode server reported an invalid Bifrost host.");
+        } catch (IllegalArgumentException invalid) {
+            throw new IOException("The local Work Mode server reported an invalid Bifrost host.");
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    private void validateAccessToken() throws LocalAccessDenied {
+        if (accessToken != null && !accessToken.matches("[A-Za-z0-9_-]{32,256}")) {
+            throw new LocalAccessDenied();
+        }
+    }
+
     void read(String prompt, WorkModeCredentials.Entry credentials, Consumer<WorkModeReveal.Line> receive)
             throws IOException {
         read(prompt, credentials, null, receive);
@@ -119,9 +166,7 @@ final class WorkModeStream {
         if (credentials != null && provider != credentials.provider()) {
             throw new IllegalArgumentException("Credentials require a matching local Work Mode provider.");
         }
-        if (accessToken != null && !accessToken.matches("[A-Za-z0-9_-]{32,256}")) {
-            throw new LocalAccessDenied();
-        }
+        validateAccessToken();
         var url = endpoint.toURL();
         var connection = (HttpURLConnection) (provider != null || isLocalDemo()
                 ? url.openConnection(Proxy.NO_PROXY) : url.openConnection());
