@@ -162,10 +162,16 @@ field is optional. End the stream with a `done` event.
 
 The Work Mode server runs on the same machine as Sylph. It receives requests
 over loopback and forwards provider-backed prompts to the selected provider.
-You can run it locally without deploying a Sylph backend. Bundles built with
-the current source include the server scripts under `lib/work-mode` inside the
-installed bundle. The desktop launcher does not start the server. Use Python 3
-on the same machine and start it separately.
+You can run it locally without deploying a Sylph backend. The current Linux
+bundle includes the server and a private Python runtime. Sylph starts the server
+when it opens and stops it when it exits. Open Account Settings, set a provider
+key and model, and click **Use for this session** to select that provider. For
+Bifrost, also enter the gateway base URL. Without an active key, Work Mode
+offers the offline preview.
+
+The manual steps below are for source checkouts and custom backend setups.
+Use Python 3.9 or newer for a source checkout. The Linux bundle also offers
+`sylph --work-mode-server` for manually running the included server.
 
 To try the local streaming demo, start the server from the checkout:
 
@@ -173,9 +179,9 @@ To try the local streaming demo, start the server from the checkout:
 python3 scripts/work-mode-server.py
 ```
 
-If you're using a packaged release that includes the server, run the installed
-`lib/work-mode/work-mode-server.py` with Python 3 instead. Before launching
-Sylph, set `SYLPH_WORK_MODE_URL` to the loopback route printed by the server.
+Before launching Sylph, set `SYLPH_WORK_MODE_URL` to the loopback route printed
+by the server. For an installed release, use `sylph --work-mode-server` in place
+of `python3 scripts/work-mode-server.py` in the examples below.
 
 Enter any nonblank prompt in **Work Mode Preview**. The demo backend streams
 two Java lines showing counts for the entered text. It listens on your machine
@@ -186,10 +192,12 @@ only and requires no provider credentials.
 Open **Account settings → Work Mode API keys**, choose a provider, and enter
 its API key and model ID. **Use for this session** applies the key to new Work
 Mode requests. Sylph holds a separate key for each provider in memory.
-**Clear key** removes the selected key. Closing Sylph clears all keys.
+**Clear key** removes the selected key. Closing Sylph clears all keys. In an
+installed build, choose a provider with a saved key and click **Use for this
+session** again to switch to it.
 
-The local server runs one provider per process. For example, start it in OpenAI
-mode:
+The manually started local server runs one provider per process. For example,
+start it in OpenAI mode:
 
 ```sh
 python3 scripts/work-mode-server.py --provider openai --port 8766
@@ -201,7 +209,8 @@ Use the same steps for `claude` and `gemini` with their corresponding
 
 ### Bifrost Gateway
 
-To enter the gateway base URL in Sylph, generate a local access token and
+The installed app generates its own local access token. When running the
+server manually and entering the gateway base URL in Sylph, generate a token and
 provide it through `SYLPH_WORK_MODE_ACCESS_TOKEN` to both the local server and
 the editor. This token is separate from your gateway key. Start the server in
 Bifrost mode:

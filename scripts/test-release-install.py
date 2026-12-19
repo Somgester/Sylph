@@ -7,7 +7,6 @@ import http.client
 import json
 import os
 import select
-import sys
 from contextlib import closing
 from pathlib import Path
 import subprocess
@@ -16,7 +15,22 @@ import time
 from urllib.parse import urlsplit
 
 
+def find_work_mode_child(app_pid, interpreter):
+    # ProcessBuilder may start Python from a Java thread other than the process leader.
+    for thread_children in Path(f"/proc/{app_pid}/task").glob("*/children"):
+        try:
+            children = thread_children.read_text().split()
+        except FileNotFoundError:
+            continue
+        for child in children:
+            if Path(f"/proc/{child}/exe").resolve() == interpreter:
+                return child
+    return None
+
+
 def verify_window(launcher, workspace, env, voice_defaults):
+    interpreter = (launcher.resolve().parents[1] / "python/bin/python3").resolve()
+    work_mode_child = None
     with tempfile.TemporaryFile() as log:
         with subprocess.Popen([launcher, "."], cwd=workspace, env=env, stdout=log, stderr=log) as app:
             try:
@@ -25,15 +39,19 @@ def verify_window(launcher, workspace, env, voice_defaults):
                     windows = subprocess.check_output(["xwininfo", "-root", "-tree"], env=env,
                                                       encoding="utf-8", errors="replace", timeout=3)
                     if '"Sylph": ("dev.somgester.sylph.EditorApp"' in windows:
+                        work_mode_child = find_work_mode_child(app.pid, interpreter)
+                        if work_mode_child is None:
+                            raise RuntimeError("Sylph did not start the bundled Work Mode server on launch.")
                         process_env = Path(f"/proc/{app.pid}/environ").read_bytes().split(b"\0")
                         for key, value in voice_defaults.items():
                             if os.fsencode(f"{key}={value}") not in process_env:
                                 raise RuntimeError(f"The installed launcher did not set {key}.")
-                        return
+                        break
                     time.sleep(0.2)
-                log.seek(0)
-                raise RuntimeError(f"The installed launcher did not open a Sylph window.\n"
-                                   f"{log.read().decode(errors='replace')}")
+                else:
+                    log.seek(0)
+                    raise RuntimeError(f"The installed launcher did not open a Sylph window.\n"
+                                       f"{log.read().decode(errors='replace')}")
             finally:
                 if app.poll() is None:
                     app.terminate()
@@ -41,12 +59,22 @@ def verify_window(launcher, workspace, env, voice_defaults):
                         app.wait(timeout=5)
                     except subprocess.TimeoutExpired:
                         app.kill()
+                        app.wait(timeout=5)
+    # The server exits on stdin EOF even if the JVM did not run its normal shutdown path.
+    if work_mode_child is not None:
+        deadline = time.monotonic() + 5
+        child_exe = Path(f"/proc/{work_mode_child}/exe")
+        while child_exe.resolve() == interpreter and time.monotonic() < deadline:
+            time.sleep(0.1)
+        if child_exe.resolve() == interpreter:
+            raise RuntimeError("The bundled Work Mode server stayed running after Sylph exited.")
 
 
-def verify_work_mode_server(bundle, workspace, env):
-    server_script = bundle / "lib/work-mode/work-mode-server.py"
+def verify_work_mode_server(launcher, workspace, env):
     server_env = {key: value for key, value in env.items() if not key.startswith("SYLPH_WORK_MODE_")}
-    with subprocess.Popen([sys.executable, "-E", "-B", server_script, "--port", "0"], cwd=workspace,
+    # An invalid Python home confirms the launcher isolates the bundled runtime.
+    server_env["PYTHONHOME"] = str(workspace / "unavailable-python-home")
+    with subprocess.Popen([launcher, "--work-mode-server", "--port", "0"], cwd=workspace,
                           env=server_env, stdout=subprocess.PIPE, text=True) as server:
         try:
             if not select.select([server.stdout], [], [], 5)[0]:
@@ -55,6 +83,9 @@ def verify_work_mode_server(bundle, workspace, env):
             endpoint = urlsplit(banner.rsplit(" ", 1)[-1])
             if (endpoint.scheme, endpoint.hostname, endpoint.path) != ("http", "127.0.0.1", "/work"):
                 raise RuntimeError(f"Unexpected bundled Work Mode server startup message: {banner}")
+            interpreter = launcher.resolve().parents[1] / "python/bin/python3"
+            if Path(f"/proc/{server.pid}/exe").resolve() != interpreter.resolve():
+                raise RuntimeError("The installed launcher did not use the bundled Python runtime.")
             with closing(http.client.HTTPConnection(endpoint.hostname, endpoint.port, timeout=5)) as client:
                 client.request("POST", endpoint.path, '{"prompt":"Sylph"}', {"Content-Type": "application/json"})
                 with client.getresponse() as response:
@@ -83,6 +114,8 @@ def smoke_install(releases):
                    XDG_STATE_HOME=str(root / "state"), GDK_BACKEND="x11",
                    JDK_JAVA_OPTIONS=f'-Duser.home="{home}"')
         env.pop("DBUS_SESSION_BUS_ADDRESS", None)
+        for variable in ("SYLPH_WORK_MODE_URL", "SYLPH_WORK_MODE_BIFROST_URL", "SYLPH_WORK_MODE_ACCESS_TOKEN"):
+            env.pop(variable, None)
         subprocess.run(["bash", releases / "install.sh", "--archive", archive, "--skip-agent-hooks"],
                        env=env, check=True, timeout=90)
 
@@ -123,7 +156,7 @@ def smoke_install(releases):
 
         workspace = root / "workspace"
         workspace.mkdir()
-        verify_work_mode_server(current, workspace, env)
+        verify_work_mode_server(launcher, workspace, env)
         verify_window(launcher, workspace, env, voice_defaults)
     print("Release install and launch smoke test passed.")
 

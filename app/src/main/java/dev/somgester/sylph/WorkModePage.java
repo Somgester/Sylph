@@ -59,7 +59,9 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
     private static final String LOCAL_ACCESS_HINT =
             "Set the same SYLPH_WORK_MODE_ACCESS_TOKEN for Sylph and the local server.";
 
-    private final String endpoint;
+    private final boolean endpointRequested;
+
+    private final String endpointError;
 
     private final WorkModeStream configuredStream;
 
@@ -113,8 +115,21 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
 
     WorkModePage(Runnable onBack, String endpoint, WorkModeCredentials credentials,
             WorkModeVoiceInput.Speech speech, WorkModeSpeechPlayback.Voice speaker) {
-        this.endpoint = endpoint;
-        configuredStream = WorkModeStream.configured(endpoint);
+        this(onBack, WorkModeStream.configured(endpoint), endpoint != null && !endpoint.isBlank(),
+                "Set SYLPH_WORK_MODE_URL to an HTTPS or loopback HTTP endpoint.", credentials, speech, speaker);
+    }
+
+    static WorkModePage forInstalledServer(Runnable onBack, WorkModeStream stream, WorkModeCredentials credentials) {
+        return new WorkModePage(onBack, stream, credentials.activeProvider() != null,
+                "The local Work Mode server is unavailable. Reopen Sylph to retry.", credentials,
+                LocalSpeechToText.configured(), LocalTextToSpeech.configured());
+    }
+
+    private WorkModePage(Runnable onBack, WorkModeStream stream, boolean endpointRequested, String endpointError,
+            WorkModeCredentials credentials, WorkModeVoiceInput.Speech speech, WorkModeSpeechPlayback.Voice speaker) {
+        this.endpointRequested = endpointRequested;
+        this.endpointError = endpointError;
+        this.configuredStream = stream;
         this.credentials = credentials;
         localSpeaker = speaker;
         setId("work-mode-page");
@@ -223,7 +238,7 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
     private void startStream(String prompt) {
         WorkModeStream stream = configuredStream;
         if (stream == null) {
-            hint.setText("Set SYLPH_WORK_MODE_URL to an HTTPS or loopback HTTP endpoint.");
+            hint.setText(endpointError);
             return;
         }
         var provider = stream.localProvider();
@@ -266,7 +281,7 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
     }
 
     private boolean hasEndpoint() {
-        return endpoint != null && !endpoint.isBlank();
+        return endpointRequested;
     }
 
     private String promptHint() {

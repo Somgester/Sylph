@@ -33,6 +33,12 @@ final class WorkModeCredentials {
 
     private final EnumMap<Provider, Entry> entries = new EnumMap<>(Provider.class);
 
+    private Provider activeProvider;
+
+    Provider activeProvider() {
+        return activeProvider;
+    }
+
     Entry current(Provider provider) {
         return entries.get(provider);
     }
@@ -44,6 +50,7 @@ final class WorkModeCredentials {
     void set(Provider provider, String key, String model, String baseUrl) {
         String gateway = provider == Provider.BIFROST && !baseUrl.isBlank() ? bifrostBaseUrl(baseUrl) : null;
         entries.put(provider, new Entry(provider, key.strip(), model.strip(), gateway));
+        activeProvider = provider;
     }
 
     private static String bifrostBaseUrl(String value) {
@@ -63,10 +70,14 @@ final class WorkModeCredentials {
 
     void clear(Provider provider) {
         entries.remove(provider);
+        if (activeProvider == provider) {
+            activeProvider = null;
+        }
     }
 
     void clear() {
         entries.clear();
+        activeProvider = null;
     }
 
     static final class Entry {

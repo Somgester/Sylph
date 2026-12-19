@@ -24,6 +24,7 @@ curl --fail --location --silent --show-error --retry 2 --connect-timeout 15 --ma
     "https://raw.githubusercontent.com/herdrdev/herdr/v$herdr_version/LICENSE" -o "$herdr_dir/LICENSE"
 cp -- scripts/setup-herdr-agents.sh scripts/setup-kiro-capture.sh "$herdr_dir/"
 cp -- scripts/install-desktop.sh app/src/main/resources/icons/sylph.path "$stage/sylph/"
+bash scripts/package-python.sh "$stage/sylph" "$stage/python-build"
 bash scripts/package-voice.sh "$stage/sylph/voice" "$stage/voice-build"
 cp -- scripts/voice-env.sh "$stage/sylph/voice/"
 "$JAVA_HOME/bin/jlink" --add-modules java.se,jdk.unsupported,jdk.crypto.ec,jdk.httpserver,jdk.jsobject,jdk.xml.dom,jdk.zipfs,jdk.charsets,jdk.localedata \
@@ -34,10 +35,15 @@ cat > "$stage/sylph/bin/sylph" <<'LAUNCHER'
 set -euo pipefail
 launcher="$(readlink -f -- "${BASH_SOURCE[0]}")"
 bundle="$(cd -- "$(dirname -- "$launcher")/.." && pwd)"
+if [[ "${1:-}" == --work-mode-server ]]; then
+    shift
+    exec "$bundle/python/bin/python3" -E -S -B "$bundle/lib/work-mode/work-mode-server.py" "$@"
+fi
 export PATH="$bundle/lib/herdr/bin:$PATH"
 source "$bundle/voice/voice-env.sh"
 sylph_voice_defaults "$bundle/voice"
 exec "$bundle/runtime/bin/java" \
+    "-Dsylph.workMode.launcher=$launcher" \
     --module-path "$bundle/javafx" --add-modules javafx.controls,javafx.web \
     -cp "$bundle/lib/*" dev.somgester.sylph.App "$@"
 LAUNCHER

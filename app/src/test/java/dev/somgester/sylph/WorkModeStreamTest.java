@@ -62,8 +62,10 @@ class WorkModeStreamTest {
                 save.fire();
                 assertTrue(key.getText().isEmpty());
                 assertEquals(model, credentials.current(provider).model());
+                assertEquals(provider, credentials.activeProvider());
                 ((Button) account.lookup("#account-provider-clear")).fire();
                 assertNull(credentials.current(provider));
+                assertNull(credentials.activeProvider());
                 key.setText("fixture-key");
                 baseField.setText(base);
                 save.fire();
@@ -108,6 +110,39 @@ class WorkModeStreamTest {
         } finally {
             server.stop(0);
         }
+    }
+
+    @Test
+    void managedAccountCanSwitchSavedProvidersWithoutMovingABifrostKeyToAnotherGateway() throws Exception {
+        var credentials = new WorkModeCredentials();
+        var bifrost = WorkModeCredentials.Provider.BIFROST;
+        var openai = WorkModeCredentials.Provider.OPENAI;
+        String savedBase = "https://gateway.example/openai/v1";
+        credentials.set(bifrost, "fixture-key", "fixture-model", savedBase);
+        credentials.set(openai, "another-key", "another-model");
+        FxTestSupport.onFxThread(() -> {
+            try (var controller = new AccountController(null, uri -> { });
+                    var account = new AccountPage(controller, () -> { }, credentials, null, true)) {
+                new Scene(account, 650, 550);
+                account.applyCss();
+                account.layout();
+                @SuppressWarnings("unchecked")
+                var provider = (javafx.scene.control.ComboBox<WorkModeCredentials.Provider>)
+                        account.lookup("#account-provider");
+                assertEquals(openai, provider.getValue());
+                provider.setValue(bifrost);
+                var gateway = (TextField) account.lookup("#account-bifrost-base-url");
+                var save = (Button) account.lookup("#account-provider-save");
+                gateway.setText("https://other.example/openai/v1");
+                save.fire();
+                assertEquals(openai, credentials.activeProvider());
+                assertEquals(savedBase, credentials.current(bifrost).baseUrl());
+                gateway.setText(savedBase);
+                save.fire();
+                assertEquals(bifrost, credentials.activeProvider());
+            }
+            return null;
+        });
     }
 
     @Test

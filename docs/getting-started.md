@@ -6,6 +6,11 @@ Sylph is a JavaFX desktop text editor built with JDK 21 and Gradle. The editing 
 
 ## Setup and launch
 
+For a source checkout, use Bash, a graphical desktop, and a complete JDK 21.
+If JDK 21 is missing, the scripts can provision it through an installed `proto`.
+The Gradle wrapper downloads Gradle and the Java dependencies on the first run.
+For a ready-to-run Linux build, use the [GitHub release installer](#install-from-a-github-release).
+
 Run from the project root in Bash:
 
 ```bash
@@ -128,7 +133,19 @@ The `.sh` helpers require Bash. Windows has `gradlew.bat` for direct Gradle task
 
 ## Install from a GitHub release
 
-The public installer targets Linux x86-64. After a release publishes
+### What you need and what the bundle includes
+
+| Use | Requirements |
+| --- | --- |
+| Download and install | Linux x86-64, internet access to GitHub, Bash, `curl`, `tar` with gzip support, and `sha256sum`. Installation writes to your user account. |
+| Open Sylph and edit files | A graphical desktop with the system libraries JavaFX uses. The bundle includes the Java runtime and JavaFX, so no separate JDK, Gradle, or source checkout is needed. Guest editing works offline. |
+| Integrated Herdr and local voice | The bundle includes Herdr CLI, Whisper CLI with its English speech model, and eSpeak NG. Voice input needs a working microphone. |
+| Provider-backed Work Mode | Current bundles include the server scripts and a private Python runtime. Sylph starts the server on the same machine. Your provider needs a reachable endpoint and its own credentials. |
+| Optional accounts and agent integrations | Sign-in needs a configured Keycloak server. Kiro, Codex, and Claude Code CLIs are separate installs. The optional session capture hooks use host Python. |
+
+### Download and launch
+
+After a release publishes
 `install.sh`, `sylph-linux-x86_64.tar.gz`, and
 `sylph-linux-x86_64.tar.gz.sha256`, run:
 
@@ -144,12 +161,10 @@ Run `sylph .` to open the current folder in the sidebar, or pass another folder
 path, such as `sylph "/home/me/My Project"`. Plain `sylph` starts without
 selecting a folder. Use `~/.local/bin/sylph` if the command is outside your PATH.
 
-The bundle includes Java and a pinned Herdr CLI. **Herdr CLI** is available in
-Sylph's terminal chooser immediately after install. The installer configures
-session capture for Kiro, Codex, and Claude Code when their CLIs are on
-`PATH` and their setup requirements are met. Install the agent CLIs separately.
-Python 3 is required for the hooks, and Codex may ask you to approve the hooks
-in `/hooks`. To skip modifying agent settings, pass `--skip-agent-hooks` to
+**Herdr CLI** is available in Sylph's terminal chooser immediately after install.
+The installer configures session capture for Kiro, Codex, and Claude Code when
+their CLIs are on `PATH` and their setup requirements are met. Codex may ask
+you to approve the hooks in `/hooks`. To skip modifying agent settings, pass `--skip-agent-hooks` to
 the installer. Rerun it after installing an agent to set up its hooks.
 See [Agent session restore](terminal.md#agent-session-restore).
 
@@ -160,18 +175,21 @@ Rerun the
 installer to switch to a newer bundle. Existing bundle directories remain
 available on disk. Launching Sylph requires a graphical desktop.
 
-The Linux bundle includes Whisper CLI, a small English speech model, and
-eSpeak NG. Voice input and read-aloud are ready when you launch the installed
-app. See the [voice controls](editor-guide.md#local-voice-input).
+See the [voice controls](editor-guide.md#local-voice-input) for microphone input
+and read-aloud in the installed app.
 
 The offline Work Mode preview works after installing. Bundles built with the
-current source include the Work Mode server scripts. To use provider-backed
-prompts, launch the installed scripts separately with Python 3 on the same
-machine. The desktop launcher does not start the server. See
+current source include the server scripts and Python 3.13 from
+[Python Build Standalone](https://docs.astral.sh/python-build-standalone/).
+The release builder fetches and verifies Python before bundling it. The curl
+installer extracts it with the rest of the app. On launch, Sylph starts the
+local server with the bundled interpreter and stops it on exit. See
 [Work Mode server setup](editor-guide.md#run-the-work-mode-server-locally).
 
+### Build or publish a release
+
 To build the release files and exercise the installer locally on Linux x86-64,
-install CMake, Ninja, and a C/C++ compiler first:
+install a JDK 21 or provision one with `proto`, plus CMake, Ninja, and a C/C++ compiler:
 
 ```bash
 ./scripts/package-linux.sh

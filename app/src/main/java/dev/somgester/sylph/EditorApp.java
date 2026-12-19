@@ -58,6 +58,12 @@ public class EditorApp extends Application {
 
     private final WorkModeCredentials workModeCredentials = new WorkModeCredentials();
 
+    private final String workModeEndpoint = System.getenv("SYLPH_WORK_MODE_URL");
+
+    private ManagedWorkMode workModeServer;
+
+    private boolean manageWorkMode;
+
     private LanguageServerManager languageServers;
 
     private LanguageServerSettings serverSettings;
@@ -141,6 +147,21 @@ public class EditorApp extends Application {
                 foregroundAction.set(false);
                 chrome.setFileActionInProgress(false);
                 suspensions.forEach(AutoSaveController.Suspension::close);
+            }
+        }
+    }
+
+    @Override
+    public void init() {
+        String launcher = System.getProperty(ManagedWorkMode.LAUNCHER_PROPERTY);
+        manageWorkMode = launcher != null && (workModeEndpoint == null || workModeEndpoint.isBlank());
+        if (manageWorkMode) {
+            try {
+                workModeServer = ManagedWorkMode.start(Path.of(launcher));
+            } catch (IOException | InvalidPathException ignored) {
+                // Work Mode can still show offline examples, and guest editing remains available.
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
             }
         }
     }
@@ -266,7 +287,8 @@ public class EditorApp extends Application {
             });
         }
         accountPage = new AccountPage(account, this::showEditor, workModeCredentials,
-                WorkModeStream.configured(System.getenv("SYLPH_WORK_MODE_URL")));
+                manageWorkMode ? managedStream(WorkModeCredentials.Provider.BIFROST)
+                        : WorkModeStream.configured(workModeEndpoint), manageWorkMode);
         chrome.accountMenu().connect(account);
         Scene scene = new Scene(root, 1100, 700);
         stage.setScene(scene);
@@ -319,8 +341,16 @@ public class EditorApp extends Application {
     }
 
     private void showWorkMode() {
-        showToolPage(new WorkModePage(this::showEditor,
-                System.getenv("SYLPH_WORK_MODE_URL"), workModeCredentials));
+        if (manageWorkMode) {
+            showToolPage(WorkModePage.forInstalledServer(this::showEditor,
+                    managedStream(workModeCredentials.activeProvider()), workModeCredentials));
+        } else {
+            showToolPage(new WorkModePage(this::showEditor, workModeEndpoint, workModeCredentials));
+        }
+    }
+
+    private WorkModeStream managedStream(WorkModeCredentials.Provider provider) {
+        return workModeServer == null || provider == null ? null : workModeServer.stream(provider);
     }
 
     private void showToolPage(Node page) {
@@ -1253,6 +1283,10 @@ public class EditorApp extends Application {
             workModeCredentials.clear();
         }
         closeToolPage();
+        if (closeAccount && workModeServer != null) {
+            workModeServer.close();
+            workModeServer = null;
+        }
         if (closeAccount && kiroCapture != null) {
             kiroCapture.close();
             try {

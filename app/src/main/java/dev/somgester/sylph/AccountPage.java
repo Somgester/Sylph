@@ -41,6 +41,11 @@ final class AccountPage extends ScrollPane implements AutoCloseable {
 
     AccountPage(AccountController controller, Runnable onBack, WorkModeCredentials credentials,
             WorkModeStream workMode) {
+        this(controller, onBack, credentials, workMode, false);
+    }
+
+    AccountPage(AccountController controller, Runnable onBack, WorkModeCredentials credentials,
+            WorkModeStream workMode, boolean managed) {
         setId("account-page");
         setFitToWidth(true);
         setFitToHeight(true);
@@ -110,7 +115,7 @@ final class AccountPage extends ScrollPane implements AutoCloseable {
         card.getStyleClass().add("account-card");
         Label privacy = label("Your sign-in session ends when you close Sylph. Your files stay on this device.",
                 "settings-description");
-        VBox content = new VBox(16, heading, card, privacy, providerSettings(credentials, workMode));
+        VBox content = new VBox(16, heading, card, privacy, providerSettings(credentials, workMode, managed));
         content.setMaxWidth(540);
         StackPane layout = new StackPane(content);
         layout.setAlignment(Pos.TOP_CENTER);
@@ -118,7 +123,7 @@ final class AccountPage extends ScrollPane implements AutoCloseable {
         setContent(layout);
     }
 
-    private VBox providerSettings(WorkModeCredentials credentials, WorkModeStream workMode) {
+    private VBox providerSettings(WorkModeCredentials credentials, WorkModeStream workMode, boolean managed) {
         Label title = label("Work Mode API keys", "account-name");
         var provider = new ComboBox<WorkModeCredentials.Provider>();
         provider.setId("account-provider");
@@ -126,7 +131,12 @@ final class AccountPage extends ScrollPane implements AutoCloseable {
         provider.setMaxWidth(Double.MAX_VALUE);
         provider.getItems().setAll(WorkModeCredentials.Provider.values());
         boolean usesBifrost = workMode != null && workMode.localProvider() == WorkModeCredentials.Provider.BIFROST;
-        provider.setValue(usesBifrost ? WorkModeCredentials.Provider.BIFROST : WorkModeCredentials.Provider.OPENAI);
+        if (managed && credentials.activeProvider() != null) {
+            provider.setValue(credentials.activeProvider());
+        } else {
+            provider.setValue(usesBifrost && !managed
+                    ? WorkModeCredentials.Provider.BIFROST : WorkModeCredentials.Provider.OPENAI);
+        }
         PasswordField key = new PasswordField();
         key.setId("account-provider-key");
         key.setPromptText("Paste your key");
@@ -151,6 +161,8 @@ final class AccountPage extends ScrollPane implements AutoCloseable {
             if (getScene() != null && provider.getValue() == WorkModeCredentials.Provider.BIFROST) {
                 if (usesBifrost) {
                     loadGatewayHost(workMode, gatewayHelp);
+                } else if (managed) {
+                    gatewayHelp.setText("The local Work Mode server is unavailable.");
                 } else {
                     gatewayHelp.setText("Point Work Mode at the local Bifrost route to check the gateway host.");
                 }
@@ -175,9 +187,21 @@ final class AccountPage extends ScrollPane implements AutoCloseable {
         save.setId("account-provider-save");
         save.setOnAction(event -> {
             try {
-                credentials.set(provider.getValue(), key.getText(), model.getText(), baseUrl.getText());
+                var selected = provider.getValue();
+                var saved = credentials.current(selected);
+                String url = baseUrl.getText().strip();
+                String sessionKey = key.getText();
+                if (managed && saved != null && sessionKey.isEmpty()) {
+                    if (selected == WorkModeCredentials.Provider.BIFROST
+                            && !java.util.Objects.equals(saved.baseUrl(), url.isEmpty() ? null : url)) {
+                        feedback.setText("Enter your Bifrost key again when changing the gateway URL.");
+                        return;
+                    }
+                    sessionKey = saved.key();
+                }
+                credentials.set(selected, sessionKey, model.getText(), url);
                 key.clear();
-                feedback.setText("Key set for this session.");
+                feedback.setText(managed ? "Using " + selected + " for this session." : "Key set for this session.");
             } catch (IllegalArgumentException invalid) {
                 feedback.setText(invalid.getMessage());
             }

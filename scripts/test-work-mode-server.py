@@ -4,6 +4,7 @@ import io
 import json
 import os
 import runpy
+import select
 import subprocess
 import sys
 import threading
@@ -180,6 +181,34 @@ class WorkModeServerTest(unittest.TestCase):
         for value in ("unknown=fixture", "somgester", "somgester=", "high=bad model"):
             with self.subTest(value=value), self.assertRaises(argparse.ArgumentTypeError):
                 parse(value)
+
+    def test_managed_server_shares_one_loopback_port_and_stops_when_stdin_closes(self):
+        script = Path(__file__).with_name("work-mode-server.py")
+        token = "fixture-access-token-for-work-mode"
+        env = dict(os.environ, SYLPH_WORK_MODE_ACCESS_TOKEN=token)
+        env.pop("SYLPH_WORK_MODE_BIFROST_URL", None)
+        with subprocess.Popen([sys.executable, "-B", script, "--provider", "managed", "--port", "0"],
+                              env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as server:
+            try:
+                self.assertTrue(select.select([server.stdout], [], [], 5)[0])
+                port = int(server.stdout.readline())
+                with closing(http.client.HTTPConnection("127.0.0.1", port, timeout=3)) as client:
+                    for route, status in (("/work", 200), ("/work/openai", 401), ("/work/claude", 401),
+                                          ("/work/gemini", 401), ("/work/bifrost/session", 422)):
+                        headers = {"Content-Type": "application/json", "X-Sylph-Work-Token": token}
+                        client.request("POST", route, '{"prompt":"demo"}', headers)
+                        with client.getresponse() as response:
+                            self.assertEqual(status, response.status)
+                            response.read()
+                    client.request("GET", "/work/bifrost")
+                    with client.getresponse() as response:
+                        self.assertEqual(401, response.status)
+                        response.read()
+                server.stdin.close()
+                self.assertEqual(0, server.wait(timeout=3))
+            finally:
+                if server.poll() is None:
+                    server.kill()
 
     def test_bifrost_server_requires_a_fixed_https_endpoint_or_local_access_token(self):
         script = Path(__file__).with_name("work-mode-server.py")
