@@ -25,12 +25,19 @@ final class PlanModePage extends BorderPane implements AutoCloseable {
 
     private final WorkModeVoiceInput voice;
 
+    private final WorkModeSpeechPlayback playback;
+
     PlanModePage(Runnable onBack, Path workspace, PlanModeWebSearch webSearch, Consumer<URI> browse) {
         this(onBack, workspace, webSearch, browse, LocalSpeechToText.configured());
     }
 
     PlanModePage(Runnable onBack, Path workspace, PlanModeWebSearch webSearch, Consumer<URI> browse,
             WorkModeVoiceInput.Speech speech) {
+        this(onBack, workspace, webSearch, browse, speech, LocalTextToSpeech.configured());
+    }
+
+    PlanModePage(Runnable onBack, Path workspace, PlanModeWebSearch webSearch, Consumer<URI> browse,
+            WorkModeVoiceInput.Speech speech, WorkModeSpeechPlayback.Voice speaker) {
         setId("plan-mode-page");
         setPadding(new Insets(16));
         Label title = new Label("Plan Mode Preview");
@@ -114,7 +121,19 @@ final class PlanModePage extends BorderPane implements AutoCloseable {
             boolean copied = Clipboard.getSystemClipboard().setContent(content);
             hint.setText(copied ? "Plan copied." : "Could not copy the plan.");
         });
-        setBottom(copy);
+        playback = speaker == null ? null : new WorkModeSpeechPlayback(plan.textProperty(), speaker);
+        if (playback == null) {
+            setBottom(copy);
+        } else {
+            playback.visibleProperty().bind(plan.visibleProperty());
+            playback.managedProperty().bind(playback.visibleProperty());
+            plan.visibleProperty().addListener((observable, wasVisible, visible) -> {
+                if (!visible) {
+                    playback.close();
+                }
+            });
+            setBottom(new HBox(8, copy, playback));
+        }
     }
 
     @Override
@@ -122,6 +141,9 @@ final class PlanModePage extends BorderPane implements AutoCloseable {
         sources.cancelSearch();
         if (voice != null) {
             voice.close();
+        }
+        if (playback != null) {
+            playback.close();
         }
     }
 

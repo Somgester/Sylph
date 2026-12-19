@@ -283,6 +283,9 @@ and draft both work offline.
 
 **Draft plan** includes your feasibility notes. Edit the draft in place and
 select **Copy plan** to keep it before returning to the editor.
+With [local read-aloud](#local-read-aloud) configured, select **Read aloud** to
+hear the current draft. Use **Stop reading** to stop playback. Editing the
+draft, switching to another Plan Mode panel, or leaving Plan Mode also stops it.
 
 ## Shortcuts
 

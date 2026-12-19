@@ -14,6 +14,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import org.junit.jupiter.api.BeforeAll;
@@ -71,6 +72,49 @@ class WorkModeSpeechPlaybackTest {
         } finally {
             FxTestSupport.onFxThread(() -> {
                 ((WorkModePage) scene.getRoot()).close();
+                return null;
+            });
+        }
+    }
+
+    @Test
+    void readsTheEditedPlanAndStopsWhenTheDraftChanges() throws Exception {
+        var spoken = new AtomicReference<String>();
+        var started = new CountDownLatch(1);
+        var stopped = new CountDownLatch(1);
+        var scene = FxTestSupport.onFxThread(() -> new Scene(new PlanModePage(
+                () -> { }, null, new PlanModeWebSearch(), uri -> { }, null, text -> {
+                    spoken.set(text);
+                    started.countDown();
+                    try {
+                        Thread.sleep(5000);
+                    } catch (InterruptedException interrupted) {
+                        stopped.countDown();
+                        throw interrupted;
+                    }
+                }), 650, 450));
+        try {
+            FxTestSupport.onFxThread(() -> {
+                var read = (Button) scene.lookup("#plan-mode-read-aloud");
+                assertTrue(read.isDisabled());
+                ((TextField) scene.lookup("#plan-mode-goal")).setText("Add shortcuts");
+                ((Button) scene.lookup("#plan-mode-draft")).fire();
+                ((TextArea) scene.lookup("#plan-mode-output")).setText("Review the edited plan.");
+                read.fire();
+                assertEquals("Stop reading", read.getText());
+                return null;
+            });
+            assertTrue(started.await(3, TimeUnit.SECONDS));
+            assertEquals("Review the edited plan.", spoken.get());
+            FxTestSupport.onFxThread(() -> {
+                ((TextArea) scene.lookup("#plan-mode-output")).appendText(" Run the tests.");
+                assertEquals("Read aloud", ((Button) scene.lookup("#plan-mode-read-aloud")).getText());
+                return null;
+            });
+            assertTrue(stopped.await(3, TimeUnit.SECONDS));
+        } finally {
+            FxTestSupport.onFxThread(() -> {
+                ((PlanModePage) scene.getRoot()).close();
                 return null;
             });
         }

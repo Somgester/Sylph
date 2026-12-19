@@ -1,6 +1,9 @@
 package dev.somgester.sylph;
 
 import java.io.IOException;
+import java.util.function.Supplier;
+import javafx.beans.binding.Bindings;
+import javafx.beans.value.ObservableStringValue;
 import javafx.concurrent.Task;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -18,10 +21,21 @@ final class WorkModeSpeechPlayback extends VBox implements AutoCloseable {
     private final Button play = new Button("Read aloud");
 
     WorkModeSpeechPlayback(String explanation, Voice voice, Runnable beforePlayback) {
+        this("work-mode-read-aloud", "work-mode-speech-status", () -> explanation, voice, beforePlayback);
+    }
+
+    WorkModeSpeechPlayback(ObservableStringValue draft, Voice voice) {
+        this("plan-mode-read-aloud", "plan-mode-speech-status", draft::get, voice, () -> { });
+        play.disableProperty().bind(Bindings.createBooleanBinding(() -> draft.get().isBlank(), draft));
+        draft.addListener((observable, previous, current) -> close());
+    }
+
+    private WorkModeSpeechPlayback(String buttonId, String statusId, Supplier<String> text, Voice voice,
+            Runnable beforePlayback) {
         super(4);
-        play.setId("work-mode-read-aloud");
+        play.setId(buttonId);
         Label status = new Label();
-        status.setId("work-mode-speech-status");
+        status.setId(statusId);
         status.setWrapText(true);
         status.managedProperty().bind(status.textProperty().isNotEmpty());
         play.setOnAction(event -> {
@@ -30,12 +44,13 @@ final class WorkModeSpeechPlayback extends VBox implements AutoCloseable {
                 return;
             }
             beforePlayback.run();
+            String snapshot = text.get();
             play.setText("Stop reading");
             status.setText("");
             Task<Void> task = new Task<>() {
                 @Override
                 protected Void call() throws IOException, InterruptedException {
-                    voice.speak(explanation);
+                    voice.speak(snapshot);
                     return null;
                 }
             };
