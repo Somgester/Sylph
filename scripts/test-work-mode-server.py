@@ -2,7 +2,10 @@ import argparse
 import http.client
 import io
 import json
+import os
 import runpy
+import subprocess
+import sys
 import threading
 import unittest
 from contextlib import closing
@@ -177,6 +180,69 @@ class WorkModeServerTest(unittest.TestCase):
         for value in ("unknown=fixture", "somgester", "somgester=", "high=bad model"):
             with self.subTest(value=value), self.assertRaises(argparse.ArgumentTypeError):
                 parse(value)
+
+    def test_bifrost_server_requires_an_https_endpoint(self):
+        script = Path(__file__).with_name("work-mode-server.py")
+        for url in (None, "http://gateway.example/responses"):
+            env = os.environ.copy()
+            env.pop("SYLPH_WORK_MODE_BIFROST_URL", None)
+            if url:
+                env["SYLPH_WORK_MODE_BIFROST_URL"] = url
+            with self.subTest(url=url):
+                result = subprocess.run([sys.executable, "-B", str(script), "--provider", "bifrost", "--port", "0"],
+                                        env=env, capture_output=True, text=True, timeout=5)
+                self.assertEqual(2, result.returncode)
+                self.assertIn("Bifrost requires a full HTTPS Responses URL", result.stderr)
+
+    def test_bifrost_route_uses_operator_endpoint_and_supports_model_aliases(self):
+        endpoint = "https://gateway.example/company/responses"
+        self.server.RequestHandlerClass = BACKEND["handler_for"](
+            bifrost_provider(endpoint), provider_name="bifrost", effort_models={"high": "fabric/team/large"})
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer fixture-key",
+            "X-Sylph-Model": "fabric/team/default",
+        }
+        body = {"prompt": "Example", "endpoint": "https://other.example/responses"}
+        stream = ProviderTest.events(
+            {"type": "response.output_text.delta", "delta": '{"code":"int x = 1;"}\n'},
+            {"type": "response.completed"},
+        )
+
+        def mock_response():
+            response = io.BytesIO(stream)
+            response.status = 200
+            response.headers = Message()
+            response.headers["Content-Type"] = "text/event-stream"
+            return response
+
+        with patch("work_mode_provider_stream.http.client.HTTPSConnection") as connect:
+            connect.return_value.getresponse.side_effect = mock_response
+            self.connection.request("POST", "/work/openai", json.dumps(body), headers)
+            with self.connection.getresponse() as response:
+                self.assertEqual(404, response.status)
+                response.read()
+            self.connection.request("POST", "/work/bifrost", json.dumps(body),
+                                    {**headers, "X-Sylph-Model": "fabric//default"})
+            with self.connection.getresponse() as response:
+                self.assertEqual(400, response.status)
+                response.read()
+            connect.assert_not_called()
+
+            for effort, model in (("medium", "fabric/team/default"), ("high", "fabric/team/large")):
+                self.connection.request("POST", "/work/bifrost", json.dumps({**body, "effort": effort}), headers)
+                with self.connection.getresponse() as response:
+                    self.assertEqual(200, response.status)
+                    line, done = map(json.loads, response.read().splitlines())
+                    self.assertEqual("int x = 1;", line["code"])
+                    self.assertEqual({"type": "done"}, done)
+                method, path, payload, upstream_headers = connect.return_value.request.call_args.args
+                self.assertEqual(("POST", "/company/responses"), (method, path))
+                self.assertEqual(model, json.loads(payload)["model"])
+                self.assertEqual("Bearer fixture-key", upstream_headers["Authorization"])
+            self.assertEqual(2, connect.call_count)
+            for call in connect.call_args_list:
+                self.assertEqual(("gateway.example",), call.args)
 
 
 class ProviderTest(unittest.TestCase):

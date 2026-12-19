@@ -190,6 +190,19 @@ python3 scripts/work-mode-server.py --provider openai --port 8766
 SYLPH_WORK_MODE_URL=http://127.0.0.1:8766/work/openai ./run.sh
 ```
 
+For Bifrost backend development, set the full HTTPS Responses endpoint and
+start the local server in Bifrost mode:
+
+```sh
+SYLPH_WORK_MODE_BIFROST_URL=https://gateway.example/openai/responses \
+  python3 scripts/work-mode-server.py --provider bifrost --port 8766
+```
+
+The loopback route `/work/bifrost` takes a per-request Bearer key and an
+`X-Sylph-Model` header, which accepts aliases like `fabric/coding-model`.
+Configure the endpoint at server startup. Account Settings support for Bifrost
+is pending.
+
 To use a different model for Somgester, start the backend with
 `--effort-model somgester=MODEL_ID` using a model ID for the selected provider.
 Repeat `--effort-model` to configure other tiers. Follow-up questions and

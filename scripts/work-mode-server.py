@@ -15,7 +15,7 @@ from time import monotonic
 
 from work_mode_claude import claude_provider
 from work_mode_gemini import gemini_provider
-from work_mode_openai import openai_provider
+from work_mode_openai import bifrost_provider, openai_provider
 
 
 PROVIDERS = {
@@ -33,15 +33,16 @@ EFFORT_GUIDANCE = {
 }
 
 MODEL_ID = re.compile(r"(?:models/)?[A-Za-z0-9._:-]{1,128}")
+BIFROST_MODEL_ID = re.compile(r"(?=.{1,128}\Z)[A-Za-z0-9._:-]+(?:/[A-Za-z0-9._:-]+)*")
 
 ACCESS_TOKEN = re.compile(r"[A-Za-z0-9_-]{32,256}")
 
 DEFAULT_MAX_ACTIVE_REQUESTS = 4
 
 
-def effort_model(value):
+def effort_model(value, model_pattern=MODEL_ID):
     tier, _, model = value.partition("=")
-    if tier not in EFFORT_GUIDANCE or not MODEL_ID.fullmatch(model):
+    if tier not in EFFORT_GUIDANCE or not model_pattern.fullmatch(model):
         raise argparse.ArgumentTypeError("expected TIER=MODEL with a valid Work Mode tier and model ID")
     return tier, model
 
@@ -58,6 +59,7 @@ def handler_for(provider, *, provider_name="demo", effort_models=None,
     if access_token is not None and not ACCESS_TOKEN.fullmatch(access_token):
         raise ValueError("SYLPH_WORK_MODE_ACCESS_TOKEN must contain 32 to 256 URL-safe characters")
     route = "/work" if provider_name == "demo" else f"/work/{provider_name}"
+    model_pattern = BIFROST_MODEL_ID if provider_name == "bifrost" else MODEL_ID
     model_overrides = dict(effort_models or {})
     active = BoundedSemaphore(max_active_requests)
 
@@ -117,7 +119,7 @@ def handler_for(provider, *, provider_name="demo", effort_models=None,
                 if len(auth) != 1 or not re.fullmatch(r"Bearer [!-~]{1,512}", auth[0]):
                     self.send_error(401, "Set a provider key in Sylph Account settings")
                     return
-                if len(models) != 1 or not MODEL_ID.fullmatch(models[0]):
+                if len(models) != 1 or not model_pattern.fullmatch(models[0]):
                     self.send_error(400, "Set a provider model in Sylph Account settings")
                     return
                 model = model_overrides.get(effort, models[0]) if "effort" in data else models[0]
@@ -176,8 +178,8 @@ def handler_for(provider, *, provider_name="demo", effort_models=None,
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--provider", choices=("demo", *PROVIDERS), default="demo")
-    parser.add_argument("--effort-model", metavar="TIER=MODEL", action="append", type=effort_model, default=[],
+    parser.add_argument("--provider", choices=("demo", *PROVIDERS, "bifrost"), default="demo")
+    parser.add_argument("--effort-model", metavar="TIER=MODEL", action="append", default=[],
                         help="use a specific model for a Work Mode effort tier (repeatable)")
     parser.add_argument("--max-active-requests", type=int, default=DEFAULT_MAX_ACTIVE_REQUESTS,
                         help="maximum simultaneous responses (default: %(default)s)")
@@ -186,13 +188,21 @@ def main():
     args = parser.parse_args()
     if args.max_active_requests < 1:
         parser.error("--max-active-requests must be positive")
-    effort_models = dict(args.effort_model)
+    model_pattern = BIFROST_MODEL_ID if args.provider == "bifrost" else MODEL_ID
+    try:
+        effort_models = dict(effort_model(value, model_pattern) for value in args.effort_model)
+    except argparse.ArgumentTypeError as invalid:
+        parser.error(str(invalid))
     if len(effort_models) != len(args.effort_model):
         parser.error("configure each effort tier only once")
     if effort_models and args.provider == "demo":
         parser.error("--effort-model requires a provider other than demo")
     try:
-        handler = handler_for(PROVIDERS.get(args.provider, demo_provider), provider_name=args.provider,
+        if args.provider == "bifrost":
+            provider = bifrost_provider(os.environ.get("SYLPH_WORK_MODE_BIFROST_URL"))
+        else:
+            provider = PROVIDERS.get(args.provider, demo_provider)
+        handler = handler_for(provider, provider_name=args.provider,
                               effort_models=effort_models, max_active_requests=args.max_active_requests,
                               log_usage=args.log_usage, access_token=os.environ.get("SYLPH_WORK_MODE_ACCESS_TOKEN"))
     except ValueError as invalid:
