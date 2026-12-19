@@ -263,6 +263,9 @@ The demo uses `/work` and requires no key.
 
 Open **Plan Mode Preview** from the command palette or press Mod+Alt+P.
 Enter a feature goal and optional success criteria, then select **Draft plan**.
+With [local voice input](#local-voice-input) configured, click **Talk** beside
+the feature goal. Say the goal, then click **Stop**. Sylph transcribes it locally
+and adds the text to the goal field. Review or edit it before drafting.
 To add references, open **Sources**. With a workspace open, use **Find files**
 to see up to eight matching paths. For example, search for `settings shortcut`
 to find paths that contain both terms. Highlight the paths you want and click

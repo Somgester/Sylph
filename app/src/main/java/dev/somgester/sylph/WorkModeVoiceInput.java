@@ -19,13 +19,17 @@ final class WorkModeVoiceInput extends Button implements AutoCloseable {
     private Task<String> pending;
 
     WorkModeVoiceInput(TextField prompt, Consumer<String> status, Speech speech) {
+        this(prompt, status, speech, "Transcript added. Review your prompt before running it.");
+        setId("work-mode-voice");
+    }
+
+    WorkModeVoiceInput(TextField prompt, Consumer<String> status, Speech speech, String transcriptStatus) {
         this(speech, () -> { }, status, transcript -> {
             String existing = prompt.getText();
             prompt.setText(existing.isBlank() ? transcript : existing.stripTrailing() + " " + transcript);
             prompt.positionCaret(prompt.getLength());
-            status.accept("Transcript added. Review your prompt before running it.");
+            status.accept(transcriptStatus);
         });
-        setId("work-mode-voice");
     }
 
     WorkModeVoiceInput(Speech speech, Runnable beforeRecording, Consumer<String> status,

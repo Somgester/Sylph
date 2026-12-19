@@ -6,9 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -60,6 +62,83 @@ class WorkModeVoiceInputTest {
                 return null;
             });
         }
+    }
+
+    @Test
+    void planModeAddsARecordedGoalAndWaitsForDraftConfirmation() throws Exception {
+        var recording = new CountDownLatch(1);
+        var page = FxTestSupport.onFxThread(() -> {
+            var plan = new PlanModePage(() -> { }, null, new PlanModeWebSearch(), uri -> { }, (stop, processing) -> {
+                recording.countDown();
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+                while (!stop.getAsBoolean() && System.nanoTime() < deadline) {
+                    Thread.sleep(10);
+                }
+                assertTrue(stop.getAsBoolean());
+                processing.run();
+                return "keyboard shortcuts";
+            });
+            new Scene(plan, 650, 450);
+            ((TextField) plan.lookup("#plan-mode-goal")).setText("Add");
+            ((Button) plan.lookup("#plan-mode-voice")).fire();
+            return plan;
+        });
+        try {
+            assertTrue(recording.await(3, TimeUnit.SECONDS));
+            FxTestSupport.onFxThread(() -> {
+                Button voice = (Button) page.lookup("#plan-mode-voice");
+                assertEquals("Stop", voice.getText());
+                voice.fire();
+                return null;
+            });
+            FxTestSupport.await(() -> ((TextField) page.lookup("#plan-mode-goal"))
+                    .getText().equals("Add keyboard shortcuts"));
+            FxTestSupport.onFxThread(() -> {
+                var output = (TextArea) page.lookup("#plan-mode-output");
+                assertTrue(output.getText().isEmpty());
+                ((Button) page.lookup("#plan-mode-draft")).fire();
+                assertTrue(output.getText().startsWith("# Add keyboard shortcuts\n"));
+                return null;
+            });
+        } finally {
+            FxTestSupport.onFxThread(() -> {
+                page.close();
+                return null;
+            });
+        }
+    }
+
+    @Test
+    void closingPlanModeCancelsAnActiveRecording() throws Exception {
+        var started = new CountDownLatch(1);
+        var finished = new CountDownLatch(1);
+        var page = FxTestSupport.onFxThread(() -> {
+            var plan = new PlanModePage(() -> { }, null, new PlanModeWebSearch(), uri -> { }, (stop, processing) -> {
+                started.countDown();
+                try {
+                    Thread.sleep(5000);
+                } finally {
+                    finished.countDown();
+                }
+                return "late transcript";
+            });
+            new Scene(plan, 650, 450);
+            ((Button) plan.lookup("#plan-mode-voice")).fire();
+            return plan;
+        });
+        try {
+            assertTrue(started.await(3, TimeUnit.SECONDS));
+        } finally {
+            FxTestSupport.onFxThread(() -> {
+                page.close();
+                return null;
+            });
+        }
+        assertTrue(finished.await(3, TimeUnit.SECONDS));
+        FxTestSupport.onFxThread(() -> {
+            assertTrue(((TextField) page.lookup("#plan-mode-goal")).getText().isEmpty());
+            return null;
+        });
     }
 
     @Test

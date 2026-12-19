@@ -23,7 +23,14 @@ final class PlanModePage extends BorderPane implements AutoCloseable {
 
     private final PlanModeSources sources;
 
+    private final WorkModeVoiceInput voice;
+
     PlanModePage(Runnable onBack, Path workspace, PlanModeWebSearch webSearch, Consumer<URI> browse) {
+        this(onBack, workspace, webSearch, browse, LocalSpeechToText.configured());
+    }
+
+    PlanModePage(Runnable onBack, Path workspace, PlanModeWebSearch webSearch, Consumer<URI> browse,
+            WorkModeVoiceInput.Speech speech) {
         setId("plan-mode-page");
         setPadding(new Insets(16));
         Label title = new Label("Plan Mode Preview");
@@ -43,6 +50,15 @@ final class PlanModePage extends BorderPane implements AutoCloseable {
         goal.setId("plan-mode-goal");
         goal.setPromptText("Add keyboard shortcuts to the settings page");
         Label goalLabel = fieldLabel("Feature goal", goal);
+        voice = speech == null ? null : new WorkModeVoiceInput(goal, hint::setText, speech,
+                "Transcript added. Review your feature goal, then draft the plan.");
+        HBox goalRow = new HBox(8, goal);
+        goalRow.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(goal, Priority.ALWAYS);
+        if (voice != null) {
+            voice.setId("plan-mode-voice");
+            goalRow.getChildren().add(voice);
+        }
         TextField done = new TextField();
         done.setId("plan-mode-done");
         done.setPromptText("A user can find and use each shortcut");
@@ -62,7 +78,7 @@ final class PlanModePage extends BorderPane implements AutoCloseable {
         showSources.setToggleGroup(panels);
         showFeasibility.setToggleGroup(panels);
         HBox actions = new HBox(8, draft, showSources, showFeasibility);
-        setTop(new VBox(8, header, hint, goalLabel, goal, doneLabel, done, actions));
+        setTop(new VBox(8, header, hint, goalLabel, goalRow, doneLabel, done, actions));
 
         TextArea plan = new TextArea();
         plan.setId("plan-mode-output");
@@ -104,6 +120,9 @@ final class PlanModePage extends BorderPane implements AutoCloseable {
     @Override
     public void close() {
         sources.cancelSearch();
+        if (voice != null) {
+            voice.close();
+        }
     }
 
     private static Label fieldLabel(String text, TextField field) {
