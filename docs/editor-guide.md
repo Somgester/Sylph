@@ -281,6 +281,12 @@ system reserves, and decide how users should reset their shortcuts. The
 on-screen guidance uses your notes to suggest what to resolve next. The review
 and draft both work offline.
 
+With a Work Mode provider configured, open **Feasibility** and select
+**Review with AI**. The request sends the feature goal and success criteria
+to that provider. Your notes, selected references, and workspace files stay
+local. The feasibility panel shows the suggested risks and next step. Use
+**Draft plan** when you’re ready to create a draft.
+
 **Draft plan** includes your feasibility notes. Edit the draft in place and
 select **Copy plan** to keep it before returning to the editor.
 With [local read-aloud](#local-read-aloud) configured, select **Read aloud** to

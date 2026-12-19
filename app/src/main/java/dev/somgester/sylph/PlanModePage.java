@@ -27,6 +27,8 @@ final class PlanModePage extends BorderPane implements AutoCloseable {
 
     private final WorkModeSpeechPlayback playback;
 
+    private final PlanModeReview review;
+
     PlanModePage(Runnable onBack, Path workspace, PlanModeWebSearch webSearch, Consumer<URI> browse) {
         this(onBack, workspace, webSearch, browse, LocalSpeechToText.configured());
     }
@@ -38,6 +40,12 @@ final class PlanModePage extends BorderPane implements AutoCloseable {
 
     PlanModePage(Runnable onBack, Path workspace, PlanModeWebSearch webSearch, Consumer<URI> browse,
             WorkModeVoiceInput.Speech speech, WorkModeSpeechPlayback.Voice speaker) {
+        this(onBack, workspace, webSearch, browse, speech, speaker, null, null);
+    }
+
+    PlanModePage(Runnable onBack, Path workspace, PlanModeWebSearch webSearch, Consumer<URI> browse,
+            WorkModeVoiceInput.Speech speech, WorkModeSpeechPlayback.Voice speaker,
+            WorkModeStream stream, WorkModeCredentials.Entry key) {
         setId("plan-mode-page");
         setPadding(new Insets(16));
         Label title = new Label("Plan Mode Preview");
@@ -96,9 +104,18 @@ final class PlanModePage extends BorderPane implements AutoCloseable {
         sources = new PlanModeSources(workspace, webSearch, browse);
         sources.visibleProperty().bind(showSources.selectedProperty());
         sources.managedProperty().bind(sources.visibleProperty());
-        var feasibility = new PlanModeFeasibility(done.textProperty(), sources.hasReferences());
+        review = stream == null || stream.isLocalDemo() || (stream.localProvider() != null && key == null)
+                ? null : new PlanModeReview(goal.textProperty(), done.textProperty(), stream, key);
+        var feasibility = new PlanModeFeasibility(done.textProperty(), sources.hasReferences(), review);
         feasibility.visibleProperty().bind(showFeasibility.selectedProperty());
         feasibility.managedProperty().bind(feasibility.visibleProperty());
+        if (review != null) {
+            feasibility.visibleProperty().addListener((observable, previous, visible) -> {
+                if (!visible) {
+                    review.close();
+                }
+            });
+        }
         plan.visibleProperty().bind(panels.selectedToggleProperty().isNull());
         plan.managedProperty().bind(plan.visibleProperty());
         StackPane body = new StackPane(plan, sources, feasibility);
@@ -139,6 +156,9 @@ final class PlanModePage extends BorderPane implements AutoCloseable {
     @Override
     public void close() {
         sources.cancelSearch();
+        if (review != null) {
+            review.close();
+        }
         if (voice != null) {
             voice.close();
         }

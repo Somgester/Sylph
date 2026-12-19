@@ -81,6 +81,17 @@ final class WorkModeStream {
         }
     }
 
+    static String failureMessage(Throwable failure, WorkModeCredentials.Provider provider, String fallback) {
+        return switch (failure) {
+            case CredentialsRequired missing -> "Set your " + provider + " key and model in Account settings.";
+            case LocalAccessDenied denied ->
+                    "Set the same SYLPH_WORK_MODE_ACCESS_TOKEN for Sylph and the local server.";
+            case Busy busy -> "Work Mode is busy. Try again shortly.";
+            case BifrostRejected rejected -> rejected.getMessage();
+            case null, default -> fallback;
+        };
+    }
+
     void read(String prompt, Consumer<WorkModeReveal.Line> receive) throws IOException {
         read(prompt, null, receive);
     }

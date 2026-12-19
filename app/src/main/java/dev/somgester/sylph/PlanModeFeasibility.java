@@ -21,7 +21,7 @@ final class PlanModeFeasibility extends ScrollPane {
     private final TextArea questions = notesField("plan-mode-questions",
             "Should users be able to reset one shortcut or only all shortcuts?");
 
-    PlanModeFeasibility(ObservableStringValue criteria, ObservableBooleanValue hasSources) {
+    PlanModeFeasibility(ObservableStringValue criteria, ObservableBooleanValue hasSources, PlanModeReview review) {
         setId("plan-mode-feasibility");
         setFitToWidth(true);
         Label guidance = new Label();
@@ -47,6 +47,9 @@ final class PlanModeFeasibility extends ScrollPane {
         VBox fields = new VBox(8, guidance, evidencePrompt, evidence,
                 prompt("What could block the work?", blockers), blockers,
                 prompt("What still needs an answer?", questions), questions);
+        if (review != null) {
+            fields.getChildren().add(1, review);
+        }
         fields.setPadding(new Insets(0, 8, 0, 0));
         setContent(fields);
     }

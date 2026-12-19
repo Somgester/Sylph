@@ -56,9 +56,6 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
 
     private static final String PROMPT_HINT = "Offline preview. Try “Add 12 and 3”, then select a line to explain it.";
 
-    private static final String LOCAL_ACCESS_HINT =
-            "Set the same SYLPH_WORK_MODE_ACCESS_TOKEN for Sylph and the local server.";
-
     private final boolean endpointRequested;
 
     private final String endpointError;
@@ -265,7 +262,8 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
                 }));
                 Platform.runLater(() -> finishStream(response, "Response received."));
             } catch (IOException failure) {
-                String message = streamFailure(failure, provider, "Could not complete the Work Mode response.");
+                String message = WorkModeStream.failureMessage(failure, provider,
+                        "Could not complete the Work Mode response.");
                 Platform.runLater(() -> finishStream(response, message));
             }
         });
@@ -482,20 +480,10 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
         });
         task.setOnFailed(event -> {
             followUp = null;
-            answer.setText(streamFailure(task.getException(), provider, "Could not get an answer. Try asking again."));
+            answer.setText(WorkModeStream.failureMessage(task.getException(), provider,
+                    "Could not get an answer. Try asking again."));
         });
         Thread.ofVirtual().name("sylph-work-follow-up").start(task);
-    }
-
-    private static String streamFailure(Throwable failure, WorkModeCredentials.Provider provider, String fallback) {
-        return switch (failure) {
-            case WorkModeStream.CredentialsRequired missing ->
-                    "Set your " + provider + " key and model in Account settings.";
-            case WorkModeStream.LocalAccessDenied denied -> LOCAL_ACCESS_HINT;
-            case WorkModeStream.Busy busy -> "Work Mode is busy. Try again shortly.";
-            case WorkModeStream.BifrostRejected rejected -> rejected.getMessage();
-            case null, default -> fallback;
-        };
     }
 
     private void cancelFollowUp() {

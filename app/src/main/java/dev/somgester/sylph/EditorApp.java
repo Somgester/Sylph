@@ -545,8 +545,12 @@ public class EditorApp extends Application {
             case WORK_MODE -> showWorkMode();
             case PLAN_MODE -> {
                 Path workspace = sidebar.getRootDirectory();
+                WorkModeStream stream = manageWorkMode ? managedStream(workModeCredentials.activeProvider())
+                        : WorkModeStream.configured(workModeEndpoint);
+                var provider = stream == null ? null : stream.localProvider();
                 showToolPage(new PlanModePage(this::showEditor, workspace, new PlanModeWebSearch(),
-                        uri -> getHostServices().showDocument(uri.toString())));
+                        uri -> getHostServices().showDocument(uri.toString()), LocalSpeechToText.configured(),
+                        LocalTextToSpeech.configured(), stream, workModeCredentials.current(provider)));
             }
             case PREVIEW -> toggleMarkdownPreview();
             case AUTOSAVE -> settings.autoSaveProperty().set(!settings.autoSaveProperty().get());
