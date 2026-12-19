@@ -245,6 +245,24 @@ class WorkModeServerTest(unittest.TestCase):
                 self.assertEqual(("gateway.example",), call.args)
 
 
+    def test_bifrost_maps_upstream_status_without_exposing_the_gateway_body(self):
+        provider = bifrost_provider("https://gateway.example/responses")
+        self.server.RequestHandlerClass = BACKEND["handler_for"](provider, provider_name="bifrost")
+        headers = {"Content-Type": "application/json", "Authorization": "Bearer fixture-key",
+                   "X-Sylph-Model": "fabric/model"}
+        for status, error in ((401, "invalid_key"), (403, "access_denied"), (429, "usage_limit"), (502, None)):
+            with self.subTest(status=status), patch("work_mode_provider_stream.http.client.HTTPSConnection") as connect:
+                upstream = io.BytesIO(b"Internal gateway details and fixture-key")
+                upstream.status = status
+                connect.return_value.getresponse.return_value = upstream
+                self.connection.request("POST", "/work/bifrost", '{"prompt":"sample"}', headers)
+                with self.connection.getresponse() as response:
+                    self.assertEqual(200, response.status)
+                    events = [json.loads(line) for line in response.read().splitlines()]
+                    self.assertEqual([{"type": "error", "error": error}] if error else [], events)
+                connect.return_value.close.assert_called_once()
+
+
 class ProviderTest(unittest.TestCase):
     @staticmethod
     def events(*events):

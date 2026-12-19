@@ -16,6 +16,12 @@ SYSTEM_PROMPT = (
 )
 
 
+class ProviderHttpError(ValueError):
+    def __init__(self, status):
+        super().__init__("Provider did not return a message stream")
+        self.status = status
+
+
 @contextmanager
 def open_stream(host, path, payload, headers):
     connection = http.client.HTTPSConnection(host, timeout=20)
@@ -26,7 +32,9 @@ def open_stream(host, path, payload, headers):
             **headers,
         })
         with connection.getresponse() as response:
-            if response.status != 200 or response.headers.get_content_type() != "text/event-stream":
+            if response.status != 200:
+                raise ProviderHttpError(response.status)
+            if response.headers.get_content_type() != "text/event-stream":
                 raise ValueError("Provider did not return a message stream")
             yield read_events(response)
     finally:

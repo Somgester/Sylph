@@ -258,15 +258,9 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
                     }
                 }));
                 Platform.runLater(() -> finishStream(response, "Response received."));
-            } catch (WorkModeStream.CredentialsRequired missing) {
-                Platform.runLater(() -> finishStream(response,
-                        "Set your " + provider + " key and model in Account settings."));
-            } catch (WorkModeStream.LocalAccessDenied denied) {
-                Platform.runLater(() -> finishStream(response, LOCAL_ACCESS_HINT));
-            } catch (WorkModeStream.Busy busy) {
-                Platform.runLater(() -> finishStream(response, "Work Mode is busy. Try again shortly."));
             } catch (IOException failure) {
-                Platform.runLater(() -> finishStream(response, "Could not complete the Work Mode response."));
+                String message = streamFailure(failure, provider, "Could not complete the Work Mode response.");
+                Platform.runLater(() -> finishStream(response, message));
             }
         });
         timer.playFromStart();
@@ -482,16 +476,20 @@ final class WorkModePage extends BorderPane implements AutoCloseable {
         });
         task.setOnFailed(event -> {
             followUp = null;
-            String message = switch (task.getException()) {
-                case WorkModeStream.CredentialsRequired missing ->
-                        "Set your " + provider + " key and model in Account settings.";
-                case WorkModeStream.LocalAccessDenied denied -> LOCAL_ACCESS_HINT;
-                case WorkModeStream.Busy busy -> "Work Mode is busy. Try again shortly.";
-                default -> "Could not get an answer. Try asking again.";
-            };
-            answer.setText(message);
+            answer.setText(streamFailure(task.getException(), provider, "Could not get an answer. Try asking again."));
         });
         Thread.ofVirtual().name("sylph-work-follow-up").start(task);
+    }
+
+    private static String streamFailure(Throwable failure, WorkModeCredentials.Provider provider, String fallback) {
+        return switch (failure) {
+            case WorkModeStream.CredentialsRequired missing ->
+                    "Set your " + provider + " key and model in Account settings.";
+            case WorkModeStream.LocalAccessDenied denied -> LOCAL_ACCESS_HINT;
+            case WorkModeStream.Busy busy -> "Work Mode is busy. Try again shortly.";
+            case WorkModeStream.BifrostRejected rejected -> rejected.getMessage();
+            case null, default -> fallback;
+        };
     }
 
     private void cancelFollowUp() {

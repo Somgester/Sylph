@@ -210,6 +210,9 @@ Save it for this session, then run a prompt in Work Mode. The desktop sends the 
 only to the matching loopback route. The local server forwards it to the gateway
 configured at startup.
 
+Work Mode reports rejected gateway keys, denied access, and usage limits in the
+prompt and follow-up views. It omits the gateway’s raw error response.
+
 To use a different model for Somgester, start the backend with
 `--effort-model somgester=MODEL_ID` using a model ID for the selected provider.
 Repeat `--effort-model` to configure other tiers. Follow-up questions and

@@ -16,6 +16,7 @@ from time import monotonic
 from work_mode_claude import claude_provider
 from work_mode_gemini import gemini_provider
 from work_mode_openai import bifrost_provider, openai_provider
+from work_mode_provider_stream import ProviderHttpError
 
 
 PROVIDERS = {
@@ -38,6 +39,7 @@ BIFROST_MODEL_ID = re.compile(r"(?=.{1,128}\Z)[A-Za-z0-9._:-]+(?:/[A-Za-z0-9._:-
 ACCESS_TOKEN = re.compile(r"[A-Za-z0-9_-]{32,256}")
 
 DEFAULT_MAX_ACTIVE_REQUESTS = 4
+BIFROST_ERRORS = {401: "invalid_key", 403: "access_denied", 429: "usage_limit"}
 
 
 def effort_model(value, model_pattern=MODEL_ID):
@@ -152,13 +154,18 @@ def handler_for(provider, *, provider_name="demo", effort_models=None,
                 self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
-                with closing(selected(prompt)) as lines:
-                    for number, (code, explanation) in enumerate(lines, start=1):
-                        if number > 500 or not isinstance(code, str) or "\r" in code or "\n" in code:
-                            raise ValueError("Invalid provider output")
-                        if explanation is not None and not isinstance(explanation, str):
-                            raise ValueError("Invalid explanation")
-                        self.write_event(dict(type="line", line=number, code=code, explanation=explanation))
+                try:
+                    with closing(selected(prompt)) as lines:
+                        for number, (code, explanation) in enumerate(lines, start=1):
+                            if number > 500 or not isinstance(code, str) or "\r" in code or "\n" in code:
+                                raise ValueError("Invalid provider output")
+                            if explanation is not None and not isinstance(explanation, str):
+                                raise ValueError("Invalid explanation")
+                            self.write_event(dict(type="line", line=number, code=code, explanation=explanation))
+                except ProviderHttpError as rejected:
+                    if provider_name == "bifrost" and (error := BIFROST_ERRORS.get(rejected.status)) is not None:
+                        self.write_event(dict(type="error", error=error))
+                    return False
                 self.write_event(dict(type="done"))
             except (OSError, ValueError, HTTPException, KeyError, TypeError, AttributeError):
                 # An incomplete stream tells the client that the response failed.

@@ -23,7 +23,7 @@ final class WorkModeStream {
 
     private static final Gson JSON = new Gson();
 
-    private record Event(String type, Integer line, String code, String explanation) { }
+    private record Event(String type, Integer line, String code, String explanation, String error) { }
 
     private final URI endpoint;
 
@@ -42,6 +42,20 @@ final class WorkModeStream {
     static final class Busy extends IOException {
 
         private static final long serialVersionUID = 1L;
+    }
+
+    static final class BifrostRejected extends IOException {
+
+        private static final long serialVersionUID = 1L;
+
+        BifrostRejected(String error) {
+            super(switch (error) {
+                case "invalid_key" -> "Bifrost rejected the key. Check it in Account Settings.";
+                case "access_denied" -> "Bifrost denied access. Check the key’s permissions and model ID.";
+                case "usage_limit" -> "Bifrost reported a usage limit. Check your quota or try again later.";
+                case null, default -> "Bifrost could not complete the request.";
+            });
+        }
     }
 
     WorkModeStream(URI endpoint) {
@@ -148,14 +162,15 @@ final class WorkModeStream {
             }
             try (var reader = new BufferedReader(new InputStreamReader(
                     connection.getInputStream(), StandardCharsets.UTF_8))) {
-                readEvents(reader, receive);
+                readEvents(reader, receive, provider);
             }
         } finally {
             connection.disconnect();
         }
     }
 
-    private static void readEvents(BufferedReader reader, Consumer<WorkModeReveal.Line> receive) throws IOException {
+    private static void readEvents(BufferedReader reader, Consumer<WorkModeReveal.Line> receive,
+            WorkModeCredentials.Provider provider) throws IOException {
         for (int expected = 1; !Thread.currentThread().isInterrupted(); expected++) {
             Event event;
             try {
@@ -165,6 +180,9 @@ final class WorkModeStream {
             }
             if (event != null && "done".equals(event.type())) {
                 return;
+            }
+            if (provider == WorkModeCredentials.Provider.BIFROST && event != null && "error".equals(event.type())) {
+                throw new BifrostRejected(event.error());
             }
             if (event == null || !"line".equals(event.type()) || event.line() == null || event.line() != expected
                     || expected > MAX_LINES || event.code() == null

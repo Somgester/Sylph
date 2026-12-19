@@ -254,6 +254,40 @@ class WorkModeStreamTest {
     }
 
     @Test
+    void bifrostStreamReportsOnlyRecognizedGatewayErrors() throws IOException {
+        var response = new AtomicReference<>("");
+        HttpServer server = server();
+        server.createContext("/", exchange -> {
+            try (exchange) {
+                exchange.getRequestBody().readAllBytes();
+                byte[] bytes = response.get().getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, bytes.length);
+                exchange.getResponseBody().write(bytes);
+            }
+        });
+        server.start();
+        try {
+            var stream = new WorkModeStream(endpoint(server).resolve("/work/bifrost"));
+            var unexpectedRoute = new WorkModeStream(endpoint(server));
+            var errors = java.util.Map.of(
+                    "invalid_key", "Bifrost rejected the key. Check it in Account Settings.",
+                    "access_denied", "Bifrost denied access. Check the key’s permissions and model ID.",
+                    "usage_limit", "Bifrost reported a usage limit. Check your quota or try again later.",
+                    "internal gateway details", "Bifrost could not complete the request.");
+            for (var error : errors.entrySet()) {
+                response.set("{\"type\":\"error\",\"error\":\"" + error.getKey() + "\"}\n");
+                var rejected = assertThrows(WorkModeStream.BifrostRejected.class,
+                        () -> stream.answer("prompt", null));
+                assertEquals(error.getValue(), rejected.getMessage());
+                var ignored = assertThrows(IOException.class, () -> unexpectedRoute.read("prompt", line -> { }));
+                assertEquals("Work Mode server sent an invalid code line.", ignored.getMessage());
+            }
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void rejectsTruncatedResponsesAndOutOfOrderLines() throws IOException {
         var response = new AtomicReference<>(line(1, "int x = 0;"));
         HttpServer server = server();
