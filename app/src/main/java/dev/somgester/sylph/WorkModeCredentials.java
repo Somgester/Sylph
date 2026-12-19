@@ -2,12 +2,17 @@ package dev.somgester.sylph;
 
 import java.util.EnumMap;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /** Credentials for the current desktop session. Accessed on the JavaFX thread. */
 final class WorkModeCredentials {
 
+    private static final Pattern MODEL_ID = Pattern.compile("(?:models/)?[A-Za-z0-9._:-]{1,128}");
+
+    private static final Pattern BIFROST_MODEL_ID = Pattern.compile("[A-Za-z0-9._:-]+(?:/[A-Za-z0-9._:-]+)*");
+
     enum Provider {
-        OPENAI("OpenAI"), GEMINI("Gemini"), CLAUDE("Claude");
+        OPENAI("OpenAI"), GEMINI("Gemini"), CLAUDE("Claude"), BIFROST("Bifrost Gateway");
 
         private final String label;
 
@@ -52,7 +57,10 @@ final class WorkModeCredentials {
         private final String model;
 
         private Entry(Provider provider, String key, String model) {
-            if (!key.matches("[!-~]{1,512}") || !model.matches("(?:models/)?[A-Za-z0-9._:-]{1,128}")) {
+            boolean validModel = provider == Provider.BIFROST
+                    ? model.length() <= 128 && BIFROST_MODEL_ID.matcher(model).matches()
+                    : MODEL_ID.matcher(model).matches();
+            if (!key.matches("[!-~]{1,512}") || !validModel) {
                 throw new IllegalArgumentException("Enter an API key and a valid model ID.");
             }
             this.provider = provider;

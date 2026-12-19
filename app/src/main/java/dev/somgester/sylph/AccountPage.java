@@ -130,9 +130,16 @@ final class AccountPage extends ScrollPane implements AutoCloseable {
         model.setPromptText("Exact ID from your provider");
         model.setAccessibleText("Model ID");
         Label modelHelp = label("Use the exact ID from your provider’s model list.", "settings-description");
+        Label gatewayHelp = label("Work Mode uses the Bifrost endpoint configured on the local server.",
+                "settings-description");
+        gatewayHelp.visibleProperty().bind(provider.valueProperty().isEqualTo(WorkModeCredentials.Provider.BIFROST));
+        gatewayHelp.managedProperty().bind(gatewayHelp.visibleProperty());
         Label feedback = label("", "settings-description");
         Runnable refresh = () -> {
             var entry = credentials.current(provider.getValue());
+            modelHelp.setText(provider.getValue() == WorkModeCredentials.Provider.BIFROST
+                    ? "Use the gateway model ID or alias, such as fabric/coding-model."
+                    : "Use the exact ID from your provider’s model list.");
             key.clear();
             model.setText(entry == null ? "" : entry.model());
             feedback.setText(entry == null ? "" : "Key set for this session.");
@@ -163,7 +170,7 @@ final class AccountPage extends ScrollPane implements AutoCloseable {
         feedback.visibleProperty().bind(feedback.textProperty().isNotEmpty());
         feedback.managedProperty().bind(feedback.visibleProperty());
         VBox card = new VBox(12, new VBox(4, title, note), providerField("Provider", provider),
-                providerField("API key", key), modelField, new FlowPane(8, 8, save, clear), feedback);
+                gatewayHelp, providerField("API key", key), modelField, new FlowPane(8, 8, save, clear), feedback);
         card.getStyleClass().addAll("account-card", "account-provider-form");
         return card;
     }

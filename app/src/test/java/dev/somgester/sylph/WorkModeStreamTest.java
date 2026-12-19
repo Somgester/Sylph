@@ -40,6 +40,7 @@ class WorkModeStreamTest {
     void accountSettingsCredentialsReachOnlyTheLocalProviderRoute(WorkModeCredentials.Provider provider)
             throws Exception {
         var credentials = new WorkModeCredentials();
+        String model = provider == WorkModeCredentials.Provider.BIFROST ? "fabric/team/coding-model" : "fixture-model";
         FxTestSupport.onFxThread(() -> {
             try (var controller = new AccountController(null, uri -> { });
                     var account = new AccountPage(controller, () -> { }, credentials)) {
@@ -52,9 +53,16 @@ class WorkModeStreamTest {
                 selection.setValue(provider);
                 var key = (TextField) account.lookup("#account-provider-key");
                 key.setText("fixture-key");
-                ((TextField) account.lookup("#account-provider-model")).setText("fixture-model");
-                ((Button) account.lookup("#account-provider-save")).fire();
+                var modelField = (TextField) account.lookup("#account-provider-model");
+                var save = (Button) account.lookup("#account-provider-save");
+                modelField.setText(model);
+                save.fire();
                 assertTrue(key.getText().isEmpty());
+                assertEquals(model, credentials.current(provider).model());
+                ((Button) account.lookup("#account-provider-clear")).fire();
+                assertNull(credentials.current(provider));
+                key.setText("fixture-key");
+                save.fire();
             }
             return null;
         });
@@ -73,7 +81,7 @@ class WorkModeStreamTest {
         try {
             var local = new WorkModeStream(endpoint(server).resolve(provider.route()));
             local.read("prompt", credentials.current(provider), "somgester", line -> { });
-            assertEquals(List.of("Bearer fixture-key", "fixture-model"), received.get().subList(0, 2));
+            assertEquals(List.of("Bearer fixture-key", model), received.get().subList(0, 2));
             var payload = JsonParser.parseString(received.get().get(2)).getAsJsonObject();
             assertEquals("prompt", payload.get("prompt").getAsString());
             assertEquals("somgester", payload.get("effort").getAsString());
@@ -85,9 +93,22 @@ class WorkModeStreamTest {
             var demo = new WorkModeStream(endpoint(server));
             assertThrows(IllegalArgumentException.class,
                     () -> demo.read("prompt", credentials.current(provider), line -> { }));
+            var remote = new WorkModeStream(URI.create("https://example.test" + provider.route()));
+            assertThrows(IllegalArgumentException.class,
+                    () -> remote.read("prompt", credentials.current(provider), line -> { }));
         } finally {
             server.stop(0);
         }
+    }
+
+    @Test
+    void bifrostModelAliasesRejectEmptySegmentsAndOversizedIds() {
+        var credentials = new WorkModeCredentials();
+        var bifrost = WorkModeCredentials.Provider.BIFROST;
+        assertThrows(IllegalArgumentException.class, () -> credentials.set(bifrost, "key", "fabric//model"));
+        assertThrows(IllegalArgumentException.class, () -> credentials.set(bifrost, "key", "a/" + "b".repeat(127)));
+        assertThrows(IllegalArgumentException.class,
+                () -> credentials.set(WorkModeCredentials.Provider.OPENAI, "key", "fabric/model"));
     }
 
     @Test
