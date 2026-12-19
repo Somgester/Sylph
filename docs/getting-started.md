@@ -181,15 +181,19 @@ and read-aloud in the installed app.
 The offline Work Mode preview works after installing. Bundles built with the
 current source include the server scripts and Python 3.13 from
 [Python Build Standalone](https://docs.astral.sh/python-build-standalone/).
-The release builder fetches and verifies Python before bundling it. The curl
-installer extracts it with the rest of the app. On launch, Sylph starts the
+The release builder uses Proto to fetch Python and verify the locked Linux
+artifact before bundling it. The curl installer extracts it with the rest of
+the app. On launch, Sylph starts the
 local server with the bundled interpreter and stops it on exit. See
 [Work Mode server setup](editor-guide.md#run-the-work-mode-server-locally).
 
 ### Build or publish a release
 
-To build the release files and exercise the installer locally on Linux x86-64,
-install a JDK 21 or provision one with `proto`, plus CMake, Ninja, and a C/C++ compiler:
+To build the release files on Linux x86-64, install Proto, CMake, Ninja, and a
+C/C++ compiler. Supply a JDK 21 or let Proto provision it. Use Proto 0.64.2 to
+match the GitHub release workflow. The [release Python pin](../config/release-python/.prototools)
+and [lockfile](../config/release-python/.protolock) apply to packaging. The root
+Proto config still handles Java for source checkouts.
 
 ```bash
 ./scripts/package-linux.sh

@@ -40,6 +40,11 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends cmake ninja-build g++ xvfb xauth x11-utils
+      - name: Install Proto for the bundled Python runtime
+        uses: moonrepo/setup-toolchain@261c62cb5b0f580c7be7c8cd0f023a2e96756095 # v0.6.4
+        with:
+          proto-version: '0.64.2'
+          cache: false
       - name: Package Linux x86-64
         run: ./scripts/package-linux.sh
       - name: Verify release archive

@@ -1,0 +1,4 @@
+python = "3.13.18"
+
+[settings]
+unstable-lockfile = true
