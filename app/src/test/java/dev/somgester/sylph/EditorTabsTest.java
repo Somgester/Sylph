@@ -26,6 +26,8 @@ import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
+import javafx.scene.control.TextArea;
+import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -487,6 +489,50 @@ class EditorTabsTest {
         try (var files = Files.list(directory)) {
             assertEquals(0, files.count());
         }
+    }
+
+    @Test
+    void planDraftOpensAsAnUnsavedMarkdownTabAndSupportsSaveAs() throws Exception {
+        create(true);
+        Path destination = directory.resolve("chosen-plan.md");
+        String draft = "# My edited plan\n\nKeep these edits.\n";
+        FxTestSupport.onFxThread(() -> {
+            settings.delaySecondsProperty().set(0);
+            EditorShortcutsTest.press(scene, KeyCode.N, false, false, true);
+            app.activeEditor().replaceText("Existing unsaved work");
+            EditorShortcutsTest.press(scene, KeyCode.P, false, true, true);
+            var openPlan = (Button) scene.lookup("#plan-mode-open-editor");
+            assertTrue(openPlan.isDisabled());
+            ((TextField) scene.lookup("#plan-mode-goal")).setText("A feature");
+            ((Button) scene.lookup("#plan-mode-draft")).fire();
+            ((TextArea) scene.lookup("#plan-mode-output")).setText(draft);
+            openPlan.fire();
+
+            assertEquals(2, tabs().getTabs().size());
+            assertEquals(draft, app.activeEditor().getText());
+            assertFalse(app.activeEditor().getUndoManager().isUndoAvailable());
+            assertEquals("* plan.md — Sylph", stage.getTitle());
+            assertEquals("plan.md •", tabs().getSelectionModel().getSelectedItem().getText());
+            assertEquals("plan.md •", ((Label) scene.lookup("#document-title")).getText());
+            assertEquals("Markdown", ((Label) scene.lookup("#document-language")).getText());
+            assertEquals(0, app.savePrompts);
+            tabs().getSelectionModel().selectFirst();
+            assertEquals("Existing unsaved work", app.activeEditor().getText());
+            tabs().getSelectionModel().selectLast();
+            return null;
+        });
+        try (var files = Files.list(directory)) {
+            assertEquals(0, files.count());
+        }
+        FxTestSupport.onFxThread(() -> {
+            app.onChooseSave = previous -> assertNull(previous);
+            app.saveChoice = destination;
+            EditorShortcutsTest.press(scene, KeyCode.S, false, false, true);
+            assertEquals(1, app.savePrompts);
+            return null;
+        });
+        FxTestSupport.await(() -> stage.getTitle().equals("chosen-plan.md — Sylph"));
+        assertEquals(draft, Files.readString(destination));
     }
 
     @Test

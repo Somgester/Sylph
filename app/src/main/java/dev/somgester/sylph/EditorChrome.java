@@ -1,6 +1,5 @@
 package dev.somgester.sylph;
 
-import java.nio.file.Path;
 import java.util.function.Consumer;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.BooleanProperty;
@@ -130,9 +129,7 @@ final class EditorChrome extends VBox {
             if (active.get() == null) {
                 return "";
             }
-            Path currentPath = path.getValue();
-            return (currentPath == null ? "Untitled" : currentPath.getFileName().toString())
-                    + (dirty.getValue() ? " •" : "");
+            return active.get().displayName() + (dirty.getValue() ? " •" : "");
         }, active, path, dirty));
         HBox header = new HBox(12, brand, document);
         header.setId("workspace-header");

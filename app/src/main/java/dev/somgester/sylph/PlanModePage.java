@@ -41,12 +41,12 @@ final class PlanModePage extends BorderPane implements AutoCloseable {
 
     PlanModePage(Runnable onBack, Path workspace, PlanModeWebSearch webSearch, Consumer<URI> browse,
             WorkModeVoiceInput.Speech speech, WorkModeSpeechPlayback.Voice speaker) {
-        this(onBack, workspace, webSearch, browse, speech, speaker, null, null);
+        this(onBack, workspace, webSearch, browse, speech, speaker, null, null, null);
     }
 
     PlanModePage(Runnable onBack, Path workspace, PlanModeWebSearch webSearch, Consumer<URI> browse,
             WorkModeVoiceInput.Speech speech, WorkModeSpeechPlayback.Voice speaker,
-            WorkModeStream stream, WorkModeCredentials.Entry key) {
+            WorkModeStream stream, WorkModeCredentials.Entry key, Consumer<String> openInEditor) {
         setId("plan-mode-page");
         setPadding(new Insets(16));
         Label title = new Label("Plan Mode Preview");
@@ -152,10 +152,16 @@ final class PlanModePage extends BorderPane implements AutoCloseable {
             boolean copied = Clipboard.getSystemClipboard().setContent(content);
             hint.setText(copied ? "Plan copied." : "Could not copy the plan.");
         });
+        HBox draftActions = new HBox(8, copy);
+        if (openInEditor != null) {
+            Button open = new Button("Open in editor");
+            open.setId("plan-mode-open-editor");
+            open.disableProperty().bind(plan.textProperty().map(String::isBlank));
+            open.setOnAction(event -> openInEditor.accept(plan.getText()));
+            draftActions.getChildren().add(open);
+        }
         playback = speaker == null ? null : new WorkModeSpeechPlayback(plan.textProperty(), speaker);
-        if (playback == null) {
-            setBottom(copy);
-        } else {
+        if (playback != null) {
             playback.visibleProperty().bind(plan.visibleProperty());
             playback.managedProperty().bind(playback.visibleProperty());
             plan.visibleProperty().addListener((observable, wasVisible, visible) -> {
@@ -163,8 +169,9 @@ final class PlanModePage extends BorderPane implements AutoCloseable {
                     playback.close();
                 }
             });
-            setBottom(new HBox(8, copy, playback));
+            draftActions.getChildren().add(playback);
         }
+        setBottom(draftActions);
     }
 
     @Override

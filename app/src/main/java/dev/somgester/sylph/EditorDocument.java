@@ -12,7 +12,7 @@ import javafx.scene.control.Tooltip;
 // One tab owns its document, editor history, autosave, and optional preview for its entire lifetime.
 final class EditorDocument implements AutoCloseable {
 
-    final EditorSession session = new EditorSession(new EditorFileService());
+    final EditorSession session;
 
     final EditorView view;
 
@@ -36,23 +36,29 @@ final class EditorDocument implements AutoCloseable {
 
     private final List<Runnable> closeHandlers = new ArrayList<>();
 
-    @SuppressWarnings("this-escape")
     EditorDocument(AppSettings settings) {
+        this(settings, null, "");
+    }
+
+    @SuppressWarnings("this-escape")
+    EditorDocument(AppSettings settings, Path suggestedName, String initialText) {
         this.settings = settings;
+        session = new EditorSession(new EditorFileService(), suggestedName);
+        if (!initialText.isEmpty()) {
+            session.replaceText(initialText);
+        }
         view = new EditorView(session, settings.darkThemeProperty());
         autoSave = new AutoSaveController(session, settings);
         tab.setId("document-tab");
         tab.setContent(view);
         Tooltip location = new Tooltip();
-        location.textProperty().bind(session.pathProperty().map(Path::toString).orElse("Untitled"));
+        location.textProperty().bind(session.pathProperty().map(Path::toString).orElse(session.displayName()));
         tab.setTooltip(location);
         tab.graphicProperty().bind(Bindings.createObjectBinding(
-                () -> FileIcon.forPath(session.pathProperty().get()), session.pathProperty()));
-        tab.textProperty().bind(Bindings.createStringBinding(() -> {
-            Path path = session.pathProperty().get();
-            return (path == null ? "Untitled" : path.getFileName().toString())
-                    + (session.dirtyProperty().get() ? " •" : "");
-        }, session.pathProperty(), session.dirtyProperty()));
+                () -> FileIcon.forPath(session.pathForDisplay()), session.pathProperty()));
+        tab.textProperty().bind(Bindings.createStringBinding(
+                () -> session.displayName() + (session.dirtyProperty().get() ? " •" : ""),
+                session.pathProperty(), session.dirtyProperty()));
         session.languageProperty().addListener((observable, previous, language) -> {
             if (language != EditorLanguage.MARKDOWN && previewVisible) {
                 hidePreview();

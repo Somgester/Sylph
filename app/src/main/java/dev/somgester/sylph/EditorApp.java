@@ -411,10 +411,14 @@ public class EditorApp extends Application {
     }
 
     private void newFile() {
+        newDocument(null, "");
+    }
+
+    private void newDocument(Path suggestedName, String initialText) {
         FileAction action = beginFileAction();
         if (action != null) {
             action.run(() -> action.finishWith(() -> {
-                EditorDocument created = createDocument();
+                EditorDocument created = createDocument(suggestedName, initialText);
                 documents.add(created);
                 terminals.addDocument(created.tab);
                 showEditor();
@@ -423,7 +427,11 @@ public class EditorApp extends Application {
     }
 
     private EditorDocument createDocument() {
-        EditorDocument item = new EditorDocument(settings);
+        return createDocument(null, "");
+    }
+
+    private EditorDocument createDocument(Path suggestedName, String initialText) {
+        EditorDocument item = new EditorDocument(settings, suggestedName, initialText);
         languageServers.watch(item);
         item.view.installContextMenu(this::toggleMarkdownPreview);
         item.view.setOnDefinition(this::openDefinition);
@@ -462,11 +470,9 @@ public class EditorApp extends Application {
         }
         language.textProperty().bind(session.languageProperty().map(EditorLanguage::displayName));
         EditorSession selected = session;
-        stage.titleProperty().bind(Bindings.createStringBinding(() -> {
-            Path path = selected.pathProperty().get();
-            return (selected.dirtyProperty().get() ? "* " : "")
-                    + (path == null ? "Untitled" : path.getFileName().toString()) + " — Sylph";
-        }, selected.pathProperty(), selected.dirtyProperty()));
+        stage.titleProperty().bind(Bindings.createStringBinding(
+                () -> (selected.dirtyProperty().get() ? "* " : "") + selected.displayName() + " — Sylph",
+                selected.pathProperty(), selected.dirtyProperty()));
         next.setActive(!toolPageVisible);
     }
 
@@ -550,7 +556,8 @@ public class EditorApp extends Application {
                 var provider = stream == null ? null : stream.localProvider();
                 showToolPage(new PlanModePage(this::showEditor, workspace, new PlanModeWebSearch(),
                         uri -> getHostServices().showDocument(uri.toString()), LocalSpeechToText.configured(),
-                        LocalTextToSpeech.configured(), stream, workModeCredentials.current(provider)));
+                        LocalTextToSpeech.configured(), stream, workModeCredentials.current(provider),
+                        text -> newDocument(Path.of("plan.md"), text)));
             }
             case PREVIEW -> toggleMarkdownPreview();
             case AUTOSAVE -> settings.autoSaveProperty().set(!settings.autoSaveProperty().get());
@@ -1260,7 +1267,8 @@ public class EditorApp extends Application {
     File chooseSaveFile(Path destination) {
         FileChooser chooser = new FileChooser();
         chooser.setTitle("Save As");
-        chooser.setInitialFileName(destination == null ? "untitled.txt" : destination.getFileName().toString());
+        chooser.setInitialFileName(destination == null
+                ? session.suggestedSaveName() : destination.getFileName().toString());
         return chooser.showSaveDialog(stage);
     }
 

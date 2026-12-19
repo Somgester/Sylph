@@ -290,6 +290,9 @@ draft if needed and keeps any edits in an existing draft.
 
 **Draft plan** includes your feasibility notes. Edit the draft in place and
 select **Copy plan** to keep it before returning to the editor.
+Select **Open in editor** to move the draft into a new unsaved Markdown tab.
+Use **Save** to choose where to write the file. The Save As dialog suggests
+`plan.md`.
 With [local read-aloud](#local-read-aloud) configured, select **Read aloud** to
 hear the current draft. Use **Stop reading** to stop playback. Editing the
 draft, switching to another Plan Mode panel, or leaving Plan Mode also stops it.

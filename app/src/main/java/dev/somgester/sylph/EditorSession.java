@@ -40,6 +40,8 @@ final class EditorSession implements AutoCloseable, TextLines {
 
     private final EditorFileService files;
 
+    private final Path suggestedName;
+
     private PieceTable buffer = new PieceTable();
 
     private final ReadOnlyLongWrapper documentRevision = new ReadOnlyLongWrapper();
@@ -72,15 +74,34 @@ final class EditorSession implements AutoCloseable, TextLines {
     private boolean closed;
 
     EditorSession(EditorFileService files) {
+        this(files, null);
+    }
+
+    EditorSession(EditorFileService files, Path suggestedName) {
         this.files = files;
+        this.suggestedName = suggestedName;
         dirty.bind(text.isNotEqualTo(savedText));
-        language.bind(Bindings.createObjectBinding(() -> EditorLanguage.forPath(path.get()), path));
+        language.bind(Bindings.createObjectBinding(() -> EditorLanguage.forPath(pathForDisplay()), path));
+        status.set("Ready  |  " + displayName());
         executor = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<>(1), runnable -> {
                     Thread thread = new Thread(runnable, "sylph-file-worker");
                     thread.setDaemon(true);
                     return thread;
                 });
+    }
+
+    Path pathForDisplay() {
+        return path.get() == null ? suggestedName : path.get();
+    }
+
+    String displayName() {
+        Path name = pathForDisplay();
+        return name == null ? "Untitled" : name.getFileName().toString();
+    }
+
+    String suggestedSaveName() {
+        return suggestedName == null ? "untitled.txt" : suggestedName.getFileName().toString();
     }
 
     ReadOnlyStringProperty textProperty() {
@@ -291,7 +312,7 @@ final class EditorSession implements AutoCloseable, TextLines {
         savedText.set("");
         resetText("");
         completedOperations.set(completedOperations.get() + 1);
-        status.set("Ready  |  Untitled");
+        status.set("Ready  |  " + displayName());
     }
 
     private void submit(Task<?> task, boolean blockEditing, String description) {

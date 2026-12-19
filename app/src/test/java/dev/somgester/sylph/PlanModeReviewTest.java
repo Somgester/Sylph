@@ -52,7 +52,7 @@ class PlanModeReviewTest {
             credentials.set(provider, "fixture-key", "fixture-model");
             var page = FxTestSupport.onFxThread(() -> {
                 var plan = new PlanModePage(() -> { }, null, new PlanModeWebSearch(), uri -> { },
-                        null, null, stream, credentials.current(provider));
+                        null, null, stream, credentials.current(provider), null);
                 new Scene(plan, 650, 550);
                 ((TextField) plan.lookup("#plan-mode-goal")).setText("Add shortcuts");
                 ((TextField) plan.lookup("#plan-mode-done")).setText("Find shortcuts in Settings");
