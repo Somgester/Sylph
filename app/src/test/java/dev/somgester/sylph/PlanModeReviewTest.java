@@ -27,7 +27,7 @@ class PlanModeReviewTest {
     }
 
     @Test
-    void reviewsOnlyTheGoalAndCriteriaOnRequestAndKeepsTheDraftLocal() throws Exception {
+    void keepsTheReviewSeparateUntilAskedToAddItToTheDraft() throws Exception {
         var received = new AtomicReference<String>();
         var authorization = new AtomicReference<String>();
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -73,9 +73,28 @@ class PlanModeReviewTest {
                 assertTrue(prompt.contains("Find shortcuts in Settings"));
                 assertFalse(prompt.contains("Private evidence note"));
                 FxTestSupport.onFxThread(() -> {
-                    assertTrue(((TextArea) page.lookup("#plan-mode-output")).getText().isEmpty());
+                    var output = (TextArea) page.lookup("#plan-mode-output");
+                    var add = (Button) page.lookup("#plan-mode-add-review");
+                    var feasibility = (ToggleButton) page.lookup("#plan-mode-show-feasibility");
+                    assertTrue(output.getText().isEmpty());
+                    add.fire();
+                    String firstDraft = output.getText();
+                    String section = "## AI feasibility review\n\nStart by testing a single shortcut.\n";
+                    assertTrue(firstDraft.startsWith("# Add shortcuts\n"));
+                    assertTrue(firstDraft.contains("Private evidence note"));
+                    assertTrue(firstDraft.endsWith(section));
+                    assertFalse(feasibility.isSelected());
+                    feasibility.fire();
+                    assertTrue(add.isDisabled());
+                    add.fire();
+                    assertEquals(firstDraft, output.getText());
+
+                    output.setText("# My edited draft\n\nKeep this wording.\n");
+                    add.fire();
+                    assertEquals("# My edited draft\n\nKeep this wording.\n\n" + section, output.getText());
                     ((TextField) page.lookup("#plan-mode-goal")).setText("Change scope");
                     assertTrue(((TextArea) page.lookup("#plan-mode-review-result")).getText().isEmpty());
+                    assertTrue(output.getText().endsWith(section));
                     return null;
                 });
             } finally {

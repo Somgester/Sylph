@@ -3,6 +3,7 @@ package dev.somgester.sylph;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -122,14 +123,27 @@ final class PlanModePage extends BorderPane implements AutoCloseable {
         BorderPane.setMargin(body, new Insets(12, 0, 12, 0));
         setCenter(body);
 
+        Supplier<String> draftText = () -> draft(workspace, goal.getText().strip(), done.getText().strip(),
+                feasibility.draftSection()) + sources.draftSection();
         draft.setOnAction(event -> {
-            String template = draft(workspace, goal.getText().strip(), done.getText().strip(),
-                    feasibility.draftSection());
-            plan.setText(template + sources.draftSection());
+            plan.setText(draftText.get());
             panels.selectToggle(null);
             plan.positionCaret(0);
             hint.setText("Draft ready to edit.");
         });
+        if (review != null) {
+            review.connectDraft(plan.textProperty(), section -> {
+                if (plan.getText().isBlank()) {
+                    plan.setText(draftText.get());
+                }
+                String text = plan.getText();
+                String separator = text.endsWith("\n\n") ? "" : text.endsWith("\n") ? "\n" : "\n\n";
+                plan.appendText(separator + section);
+                panels.selectToggle(null);
+                plan.positionCaret(text.length() + separator.length());
+                hint.setText("Feasibility review added to the draft.");
+            });
+        }
         Button copy = new Button("Copy plan");
         copy.disableProperty().bind(plan.textProperty().map(String::isBlank));
         copy.setOnAction(event -> {

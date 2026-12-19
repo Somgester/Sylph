@@ -3,11 +3,14 @@ package dev.somgester.sylph;
 import com.google.gson.Gson;
 import java.io.IOException;
 import java.util.Map;
+import java.util.function.Consumer;
+import javafx.beans.binding.Bindings;
 import javafx.beans.property.StringProperty;
 import javafx.concurrent.Task;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 
 final class PlanModeReview extends VBox implements AutoCloseable {
@@ -21,6 +24,8 @@ final class PlanModeReview extends VBox implements AutoCloseable {
             """;
 
     private final Button request = new Button("Review with AI");
+
+    private final Button add = new Button("Add review to draft");
 
     private final Label status = new Label();
 
@@ -46,7 +51,10 @@ final class PlanModeReview extends VBox implements AutoCloseable {
         result.setPrefRowCount(4);
         result.visibleProperty().bind(result.textProperty().isNotEmpty());
         result.managedProperty().bind(result.visibleProperty());
-        getChildren().addAll(disclosure, request, status, result);
+        add.setId("plan-mode-add-review");
+        add.visibleProperty().bind(result.visibleProperty());
+        add.managedProperty().bind(add.visibleProperty());
+        getChildren().addAll(disclosure, new HBox(8, request, add), status, result);
 
         request.setOnAction(event -> {
             if (pending != null) {
@@ -63,6 +71,17 @@ final class PlanModeReview extends VBox implements AutoCloseable {
         });
         goal.addListener((observable, previous, current) -> invalidateReview());
         criteria.addListener((observable, previous, current) -> invalidateReview());
+    }
+
+    void connectDraft(StringProperty draft, Consumer<String> addSection) {
+        add.disableProperty().bind(Bindings.createBooleanBinding(
+                () -> result.getText().isBlank() || draft.get().contains(reviewSection()),
+                result.textProperty(), draft));
+        add.setOnAction(event -> addSection.accept(reviewSection()));
+    }
+
+    private String reviewSection() {
+        return "## AI feasibility review\n\n" + result.getText().strip() + "\n";
     }
 
     private void start(WorkModeStream stream, WorkModeCredentials.Entry key, String prompt) {

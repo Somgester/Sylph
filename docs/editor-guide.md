@@ -284,8 +284,9 @@ and draft both work offline.
 With a Work Mode provider configured, open **Feasibility** and select
 **Review with AI**. The request sends the feature goal and success criteria
 to that provider. Your notes, selected references, and workspace files stay
-local. The feasibility panel shows the suggested risks and next step. Use
-**Draft plan** when you’re ready to create a draft.
+local. The feasibility panel shows the suggested risks and next step. Select
+**Add review to draft** to put the review in its own section. Sylph creates a
+draft if needed and keeps any edits in an existing draft.
 
 **Draft plan** includes your feasibility notes. Edit the draft in place and
 select **Copy plan** to keep it before returning to the editor.
