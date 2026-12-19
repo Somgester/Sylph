@@ -164,6 +164,12 @@ The Linux bundle includes Whisper CLI, a small English speech model, and
 eSpeak NG. Voice input and read-aloud are ready when you launch the installed
 app. See the [voice controls](editor-guide.md#local-voice-input).
 
+The offline Work Mode preview works after installing. Bundles built with the
+current source include the Work Mode server scripts. To use provider-backed
+prompts, launch the installed scripts separately with Python 3 on the same
+machine. The desktop launcher does not start the server. See
+[Work Mode server setup](editor-guide.md#run-the-work-mode-server-locally).
+
 To build the release files and exercise the installer locally on Linux x86-64,
 install CMake, Ninja, and a C/C++ compiler first:
 

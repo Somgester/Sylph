@@ -3,11 +3,17 @@
 
 import argparse
 import configparser
+import http.client
+import json
 import os
+import select
+import sys
+from contextlib import closing
 from pathlib import Path
 import subprocess
 import tempfile
 import time
+from urllib.parse import urlsplit
 
 
 def verify_window(launcher, workspace, env, voice_defaults):
@@ -35,6 +41,34 @@ def verify_window(launcher, workspace, env, voice_defaults):
                         app.wait(timeout=5)
                     except subprocess.TimeoutExpired:
                         app.kill()
+
+
+def verify_work_mode_server(bundle, workspace, env):
+    server_script = bundle / "lib/work-mode/work-mode-server.py"
+    server_env = {key: value for key, value in env.items() if not key.startswith("SYLPH_WORK_MODE_")}
+    with subprocess.Popen([sys.executable, "-E", "-B", server_script, "--port", "0"], cwd=workspace,
+                          env=server_env, stdout=subprocess.PIPE, text=True) as server:
+        try:
+            if not select.select([server.stdout], [], [], 5)[0]:
+                raise RuntimeError("The bundled Work Mode server did not start.")
+            banner = server.stdout.readline().strip()
+            endpoint = urlsplit(banner.rsplit(" ", 1)[-1])
+            if (endpoint.scheme, endpoint.hostname, endpoint.path) != ("http", "127.0.0.1", "/work"):
+                raise RuntimeError(f"Unexpected bundled Work Mode server startup message: {banner}")
+            with closing(http.client.HTTPConnection(endpoint.hostname, endpoint.port, timeout=5)) as client:
+                client.request("POST", endpoint.path, '{"prompt":"Sylph"}', {"Content-Type": "application/json"})
+                with client.getresponse() as response:
+                    if response.status != 200:
+                        raise RuntimeError(f"Bundled Work Mode server returned HTTP {response.status}.")
+                    events = [json.loads(line) for line in response.read().splitlines()]
+            if [event.get("type") for event in events] != ["line", "line", "done"]:
+                raise RuntimeError("The bundled Work Mode server did not stream a complete demo response.")
+        finally:
+            server.terminate()
+            try:
+                server.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                server.kill()
 
 
 def smoke_install(releases):
@@ -89,6 +123,7 @@ def smoke_install(releases):
 
         workspace = root / "workspace"
         workspace.mkdir()
+        verify_work_mode_server(current, workspace, env)
         verify_window(launcher, workspace, env, voice_defaults)
     print("Release install and launch smoke test passed.")
 

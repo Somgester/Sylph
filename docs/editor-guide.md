@@ -140,7 +140,7 @@ For provider-backed prompts, use **Effort** to choose Low, Medium, High, Max,
 or Somgester. Somgester is the highest tier. Medium sends your prompt as
 entered. Other levels add guidance about how much detail to cover.
 Every level uses your Account Settings model by default.
-The bundled loopback provider routes receive the selected tier in an `effort`
+The local Work Mode server’s provider routes receive the selected tier in an `effort`
 field and add the guidance on the server. Custom endpoints receive it as part
 of the prompt. Restart the local server after updating Sylph to use this field.
 
@@ -158,15 +158,24 @@ field is optional. End the stream with a `done` event.
 {"type":"done"}
 ```
 
-Try the local streaming backend in one terminal, then launch Sylph in another:
+### Run the Work Mode server locally
+
+The Work Mode server runs on the same machine as Sylph. It receives requests
+over loopback and forwards provider-backed prompts to the selected provider.
+You can run it locally without deploying a Sylph backend. Bundles built with
+the current source include the server scripts under `lib/work-mode` inside the
+installed bundle. The desktop launcher does not start the server. Use Python 3
+on the same machine and start it separately.
+
+To try the local streaming demo, start the server from the checkout:
 
 ```sh
 python3 scripts/work-mode-server.py
 ```
 
-```sh
-SYLPH_WORK_MODE_URL=http://127.0.0.1:8765/work ./run.sh
-```
+If you're using a packaged release that includes the server, run the installed
+`lib/work-mode/work-mode-server.py` with Python 3 instead. Before launching
+Sylph, set `SYLPH_WORK_MODE_URL` to the loopback route printed by the server.
 
 Enter any nonblank prompt in **Work Mode Preview**. The demo backend streams
 two Java lines showing counts for the entered text. It listens on your machine
@@ -179,30 +188,32 @@ its API key and model ID. **Use for this session** applies the key to new Work
 Mode requests. Sylph holds a separate key for each provider in memory.
 **Clear key** removes the selected key. Closing Sylph clears all keys.
 
-The local server runs one provider per process. For example, start OpenAI mode
-and launch Sylph against it from a second terminal:
+The local server runs one provider per process. For example, start it in OpenAI
+mode:
 
 ```sh
 python3 scripts/work-mode-server.py --provider openai --port 8766
 ```
 
+Set `SYLPH_WORK_MODE_URL` to the printed provider route before launching Sylph.
+Use the same steps for `claude` and `gemini` with their corresponding
+`--provider` options.
+
+### Bifrost Gateway
+
+To enter the gateway base URL in Sylph, generate a local access token and
+provide it through `SYLPH_WORK_MODE_ACCESS_TOKEN` to both the local server and
+the editor. This token is separate from your gateway key. Start the server in
+Bifrost mode:
+
 ```sh
-SYLPH_WORK_MODE_URL=http://127.0.0.1:8766/work/openai ./run.sh
+python3 scripts/work-mode-server.py --provider bifrost
 ```
 
-To enter the Bifrost base URL in Sylph, start the local backend and the editor
-with the same local access token. This token is separate from your gateway key.
-For example, run these from the same shell:
-
-```sh
-export SYLPH_WORK_MODE_ACCESS_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
-python3 scripts/work-mode-server.py --provider bifrost --port 8766 &
-SYLPH_WORK_MODE_URL=http://127.0.0.1:8766/work/bifrost ./run.sh
-```
-
-Select **Bifrost Gateway** in Account Settings. Enter your HTTPS gateway base URL
-(for example `https://gateway.example/openai/v1`), a gateway key that supports Bearer
-authentication, and the exact model ID or alias. Sylph uses the Responses API and
+Set `SYLPH_WORK_MODE_URL` to the printed loopback route before launching Sylph.
+In Account Settings, select **Bifrost Gateway** and enter your HTTPS gateway
+base URL, a key that supports Bearer authentication, and the exact model ID or
+alias. Sylph uses the Responses API and
 appends `/responses` to the base URL if needed. The key and URL stay in memory
 for the app session. Click **Use for this session**, then run a prompt in Work Mode.
 
@@ -212,6 +223,8 @@ to use that endpoint. The host check uses no provider key or prompt.
 
 Work Mode reports rejected gateway keys, denied access, and usage limits in the
 prompt and follow-up views. It omits the gateway’s raw error response.
+
+### Work Mode server options
 
 To use a different model for Somgester, start the backend with
 `--effort-model somgester=MODEL_ID` using a model ID for the selected provider.
@@ -227,13 +240,7 @@ generated text, model IDs, and credentials.
 
 To require a local access token, set `SYLPH_WORK_MODE_ACCESS_TOKEN` to the same
 random value in the environments that launch Sylph and the Python backend.
-For example, export a token before launching both processes from the same shell:
-
-```sh
-export SYLPH_WORK_MODE_ACCESS_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
-```
-
-Sylph sends the token to the bundled routes at `http://127.0.0.1`. Provider
+Sylph sends the token only to the supported loopback routes. Provider
 API keys still come from Account Settings.
 
 The server also has Claude and Gemini Developer API adapters. The startup line

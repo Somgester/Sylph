@@ -88,6 +88,11 @@ distributions {
                     unix('755')
                 }
             }
+            from("$rootDir/scripts") {
+                include 'work-mode-server.py', 'work_mode_claude.py', 'work_mode_gemini.py',
+                        'work_mode_openai.py', 'work_mode_provider_stream.py'
+                into 'lib/work-mode'
+            }
         }
     }
 }
