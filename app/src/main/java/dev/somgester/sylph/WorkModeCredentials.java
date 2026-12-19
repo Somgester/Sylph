@@ -1,5 +1,6 @@
 package dev.somgester.sylph;
 
+import java.net.URI;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -37,7 +38,27 @@ final class WorkModeCredentials {
     }
 
     void set(Provider provider, String key, String model) {
-        entries.put(provider, new Entry(provider, key.strip(), model.strip()));
+        set(provider, key, model, "");
+    }
+
+    void set(Provider provider, String key, String model, String baseUrl) {
+        String gateway = provider == Provider.BIFROST && !baseUrl.isBlank() ? bifrostBaseUrl(baseUrl) : null;
+        entries.put(provider, new Entry(provider, key.strip(), model.strip(), gateway));
+    }
+
+    private static String bifrostBaseUrl(String value) {
+        try {
+            URI uri = URI.create(value.strip());
+            if ("https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && uri.getRawUserInfo() == null
+                    && uri.getRawQuery() == null && uri.getRawFragment() == null && uri.getPort() != 0
+                    && uri.getPort() <= 65535 && !uri.getRawAuthority().endsWith(":")
+                    && !uri.getRawPath().startsWith("//") && uri.toASCIIString().length() <= 2048) {
+                return uri.toASCIIString();
+            }
+        } catch (IllegalArgumentException invalid) {
+            // Use the same message without any text from the URL.
+        }
+        throw new IllegalArgumentException("Enter an HTTPS base URL without credentials, query or fragment.");
     }
 
     void clear(Provider provider) {
@@ -56,7 +77,9 @@ final class WorkModeCredentials {
 
         private final String model;
 
-        private Entry(Provider provider, String key, String model) {
+        private final String baseUrl;
+
+        private Entry(Provider provider, String key, String model, String baseUrl) {
             boolean validModel = provider == Provider.BIFROST
                     ? model.length() <= 128 && BIFROST_MODEL_ID.matcher(model).matches()
                     : MODEL_ID.matcher(model).matches();
@@ -66,6 +89,7 @@ final class WorkModeCredentials {
             this.provider = provider;
             this.key = key;
             this.model = model;
+            this.baseUrl = baseUrl;
         }
 
         Provider provider() {
@@ -78,6 +102,10 @@ final class WorkModeCredentials {
 
         String model() {
             return model;
+        }
+
+        String baseUrl() {
+            return baseUrl;
         }
     }
 }

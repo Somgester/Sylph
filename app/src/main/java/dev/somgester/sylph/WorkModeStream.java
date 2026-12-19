@@ -53,6 +53,8 @@ final class WorkModeStream {
                 case "invalid_key" -> "Bifrost rejected the key. Check it in Account Settings.";
                 case "access_denied" -> "Bifrost denied access. Check the key’s permissions and model ID.";
                 case "usage_limit" -> "Bifrost reported a usage limit. Check your quota or try again later.";
+                case "base_url_required" -> "Enter a valid Bifrost base URL in Account Settings.";
+                case "base_url_conflict" -> "The local server uses a different gateway URL. Check Account Settings.";
                 case null, default -> "Bifrost could not complete the request.";
             });
         }
@@ -133,6 +135,9 @@ final class WorkModeStream {
                 throw new IOException("The local Work Mode server did not report a Bifrost host.");
             }
             String host = connection.getHeaderField("X-Sylph-Bifrost-Host");
+            if (host == null && "session".equals(connection.getHeaderField("X-Sylph-Bifrost-URL-Input"))) {
+                return null;
+            }
             if (host != null && host.length() <= 260) {
                 URI address = URI.create("https://" + host);
                 if (address.getHost() != null && address.getUserInfo() == null && host.equals(address.getRawAuthority())
@@ -167,7 +172,8 @@ final class WorkModeStream {
             throw new IllegalArgumentException("Credentials require a matching local Work Mode provider.");
         }
         validateAccessToken();
-        var url = endpoint.toURL();
+        var gatewayBase = credentials == null ? null : credentials.baseUrl();
+        var url = (gatewayBase == null ? endpoint : endpoint.resolve(provider.route() + "/session")).toURL();
         var connection = (HttpURLConnection) (provider != null || isLocalDemo()
                 ? url.openConnection(Proxy.NO_PROXY) : url.openConnection());
         connection.setConnectTimeout(5000);
@@ -183,6 +189,9 @@ final class WorkModeStream {
         if (credentials != null) {
             connection.setRequestProperty("Authorization", "Bearer " + credentials.key());
             connection.setRequestProperty("X-Sylph-Model", credentials.model());
+        }
+        if (gatewayBase != null) {
+            connection.setRequestProperty("X-Sylph-Bifrost-Base-URL", gatewayBase);
         }
         var payload = effort == null ? Map.of("prompt", prompt) : Map.of("prompt", prompt, "effort", effort);
         byte[] request = JSON.toJson(payload).getBytes(StandardCharsets.UTF_8);
@@ -201,6 +210,12 @@ final class WorkModeStream {
             }
             if (status == 429) {
                 throw new Busy();
+            }
+            if (provider == WorkModeCredentials.Provider.BIFROST && status == 422) {
+                throw new BifrostRejected("base_url_required");
+            }
+            if (provider == WorkModeCredentials.Provider.BIFROST && status == 409) {
+                throw new BifrostRejected("base_url_conflict");
             }
             if (status != 200) {
                 throw new IOException("Work Mode server returned HTTP " + status + ".");

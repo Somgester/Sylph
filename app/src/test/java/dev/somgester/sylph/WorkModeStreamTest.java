@@ -41,6 +41,7 @@ class WorkModeStreamTest {
             throws Exception {
         var credentials = new WorkModeCredentials();
         String model = provider == WorkModeCredentials.Provider.BIFROST ? "fabric/team/coding-model" : "fixture-model";
+        String base = provider == WorkModeCredentials.Provider.BIFROST ? "https://gateway.example/team/openai/v1" : "";
         FxTestSupport.onFxThread(() -> {
             try (var controller = new AccountController(null, uri -> { });
                     var account = new AccountPage(controller, () -> { }, credentials, null)) {
@@ -54,14 +55,17 @@ class WorkModeStreamTest {
                 var key = (TextField) account.lookup("#account-provider-key");
                 key.setText("fixture-key");
                 var modelField = (TextField) account.lookup("#account-provider-model");
+                var baseField = (TextField) account.lookup("#account-bifrost-base-url");
                 var save = (Button) account.lookup("#account-provider-save");
                 modelField.setText(model);
+                baseField.setText(base);
                 save.fire();
                 assertTrue(key.getText().isEmpty());
                 assertEquals(model, credentials.current(provider).model());
                 ((Button) account.lookup("#account-provider-clear")).fire();
                 assertNull(credentials.current(provider));
                 key.setText("fixture-key");
+                baseField.setText(base);
                 save.fire();
             }
             return null;
@@ -70,9 +74,12 @@ class WorkModeStreamTest {
         HttpServer server = server();
         server.createContext(provider.route(), exchange -> {
             try (exchange) {
+                var baseHeader = exchange.getRequestHeaders().getFirst("X-Sylph-Bifrost-Base-URL");
                 received.set(List.of(exchange.getRequestHeaders().getFirst("Authorization"),
                         exchange.getRequestHeaders().getFirst("X-Sylph-Model"),
-                        new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
+                        new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8),
+                        exchange.getRequestURI().getPath(),
+                        baseHeader == null ? "" : baseHeader));
                 exchange.sendResponseHeaders(200, 0);
                 exchange.getResponseBody().write("{\"type\":\"done\"}\n".getBytes(StandardCharsets.UTF_8));
             }
@@ -85,6 +92,8 @@ class WorkModeStreamTest {
             var payload = JsonParser.parseString(received.get().get(2)).getAsJsonObject();
             assertEquals("prompt", payload.get("prompt").getAsString());
             assertEquals("somgester", payload.get("effort").getAsString());
+            assertEquals(provider.route() + (base.isEmpty() ? "" : "/session"), received.get().get(3));
+            assertEquals(base, received.get().get(4));
             var other = provider == WorkModeCredentials.Provider.OPENAI
                     ? WorkModeCredentials.Provider.CLAUDE : WorkModeCredentials.Provider.OPENAI;
             var mismatched = new WorkModeStream(endpoint(server).resolve(other.route()));
@@ -109,6 +118,10 @@ class WorkModeStreamTest {
         assertThrows(IllegalArgumentException.class, () -> credentials.set(bifrost, "key", "a/" + "b".repeat(127)));
         assertThrows(IllegalArgumentException.class,
                 () -> credentials.set(WorkModeCredentials.Provider.OPENAI, "key", "fabric/model"));
+        assertThrows(IllegalArgumentException.class,
+                () -> credentials.set(bifrost, "key", "model", "http://gateway.example"));
+        assertThrows(IllegalArgumentException.class,
+                () -> credentials.set(bifrost, "key", "model", "https://secret@gateway.example"));
     }
 
     @Test
@@ -139,7 +152,7 @@ class WorkModeStreamTest {
                 return result;
             });
             try {
-                FxTestSupport.await(() -> "Bifrost gateway at gateway.example:8443"
+                FxTestSupport.await(() -> "Server gateway at gateway.example:8443. Leave the URL blank to use it."
                         .equals(((Label) scene.lookup("#account-bifrost-host")).getText()));
                 assertEquals(List.of("GET", token, "false"), received.get());
             } finally {

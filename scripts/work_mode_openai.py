@@ -21,7 +21,7 @@ class BifrostEndpoint:
         return responses_provider(prompt, api_key=api_key, model=model, host=self.host, path=self.path)
 
 
-def bifrost_provider(endpoint):
+def bifrost_provider(endpoint, *, base_url=False):
     """Bind the provider to the operator's full HTTPS Responses endpoint."""
     invalid_endpoint = "Bifrost requires a full HTTPS Responses URL without credentials, query, or fragment"
     if not isinstance(endpoint, str) or not re.fullmatch(r"[!-~]+", endpoint) or any(c in endpoint for c in "\\?#"):
@@ -32,9 +32,16 @@ def bifrost_provider(endpoint):
     except ValueError:
         raise ValueError(invalid_endpoint) from None
     if (url.scheme != "https" or not url.hostname or url.username is not None
-            or url.netloc.endswith(":") or port == 0 or url.path in {"", "/"} or url.path.startswith("//")):
+            or url.netloc.endswith(":") or port == 0 or url.path.startswith("//")):
         raise ValueError(invalid_endpoint)
-    return BifrostEndpoint(url.netloc, url.path)
+    path = url.path
+    if base_url:
+        path = path.rstrip("/")
+        if not path.endswith("/responses"):
+            path += "/responses"
+    if path in {"", "/"}:
+        raise ValueError(invalid_endpoint)
+    return BifrostEndpoint(url.netloc, path)
 
 
 def responses_provider(prompt, *, api_key, model, host, path):

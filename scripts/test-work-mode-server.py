@@ -181,18 +181,61 @@ class WorkModeServerTest(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(argparse.ArgumentTypeError):
                 parse(value)
 
-    def test_bifrost_server_requires_an_https_endpoint(self):
+    def test_bifrost_server_requires_a_fixed_https_endpoint_or_local_access_token(self):
         script = Path(__file__).with_name("work-mode-server.py")
         for url in (None, "http://gateway.example/responses"):
             env = os.environ.copy()
             env.pop("SYLPH_WORK_MODE_BIFROST_URL", None)
+            env.pop("SYLPH_WORK_MODE_ACCESS_TOKEN", None)
             if url:
                 env["SYLPH_WORK_MODE_BIFROST_URL"] = url
             with self.subTest(url=url):
                 result = subprocess.run([sys.executable, "-B", str(script), "--provider", "bifrost", "--port", "0"],
                                         env=env, capture_output=True, text=True, timeout=5)
                 self.assertEqual(2, result.returncode)
-                self.assertIn("Bifrost requires a full HTTPS Responses URL", result.stderr)
+                self.assertIn("Bifrost requires a full HTTPS Responses URL" if url else "SYLPH_WORK_MODE_ACCESS_TOKEN",
+                              result.stderr)
+
+    def test_bifrost_session_url_requires_local_auth_and_preserves_the_base_path(self):
+        token = "fixture-access-token-for-work-mode"
+        self.server.RequestHandlerClass = BACKEND["handler_for"](None, provider_name="bifrost", access_token=token)
+        headers = {"Content-Type": "application/json", "Authorization": "Bearer fixture-key",
+                   "X-Sylph-Model": "fixture-model", "X-Sylph-Bifrost-Base-URL": "https://gateway.example/team/openai/v1"}
+        with patch("work_mode_provider_stream.http.client.HTTPSConnection") as connect:
+            for route, extra, expected in (
+                ("/work/bifrost/session", {}, 401),
+                ("/work/bifrost", {"X-Sylph-Work-Token": token}, 422),
+                ("/work/bifrost/session", {"X-Sylph-Work-Token": token,
+                                          "X-Sylph-Bifrost-Base-URL": "http://gateway.example"}, 422),
+            ):
+                self.connection.request("POST", route, '{"prompt":"test"}', {**headers, **extra})
+                with self.connection.getresponse() as response:
+                    self.assertEqual(expected, response.status)
+                    response.read()
+            connect.assert_not_called()
+            upstream = io.BytesIO(ProviderTest.events({"type": "response.completed"}))
+            upstream.status = 200
+            upstream.headers = Message()
+            upstream.headers["Content-Type"] = "text/event-stream"
+            connect.return_value.getresponse.return_value = upstream
+            self.connection.request("POST", "/work/bifrost/session", '{"prompt":"test"}',
+                                    {**headers, "X-Sylph-Work-Token": token})
+            with self.connection.getresponse() as response:
+                self.assertEqual({"type": "done"}, json.loads(response.read()))
+            connect.assert_called_once_with("gateway.example", timeout=20)
+            self.assertEqual("/team/openai/v1/responses", connect.return_value.request.call_args.args[1])
+
+    def test_bifrost_session_url_cannot_override_a_fixed_gateway(self):
+        provider = bifrost_provider("https://fixed.example/openai/v1/responses")
+        self.server.RequestHandlerClass = BACKEND["handler_for"](provider, provider_name="bifrost")
+        headers = {"Content-Type": "application/json", "Authorization": "Bearer fixture-key",
+                   "X-Sylph-Model": "fixture-model", "X-Sylph-Bifrost-Base-URL": "https://other.example/openai/v1"}
+        with patch("work_mode_provider_stream.http.client.HTTPSConnection") as connect:
+            self.connection.request("POST", "/work/bifrost/session", '{"prompt":"test"}', headers)
+            with self.connection.getresponse() as response:
+                self.assertEqual(409, response.status)
+                response.read()
+            connect.assert_not_called()
 
     def test_bifrost_route_uses_operator_endpoint_and_supports_model_aliases(self):
         endpoint = "https://gateway.example/company/responses"

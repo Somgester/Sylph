@@ -136,10 +136,16 @@ final class AccountPage extends ScrollPane implements AutoCloseable {
         model.setPromptText("Exact ID from your provider");
         model.setAccessibleText("Model ID");
         Label modelHelp = label("Use the exact ID from your provider’s model list.", "settings-description");
+        TextField baseUrl = new TextField();
+        baseUrl.setId("account-bifrost-base-url");
+        baseUrl.setPromptText("https://gateway.example/openai/v1");
+        VBox gatewayField = providerField("Gateway base URL", baseUrl);
         Label gatewayHelp = label("", "settings-description");
         gatewayHelp.setId("account-bifrost-host");
         gatewayHelp.visibleProperty().bind(provider.valueProperty().isEqualTo(WorkModeCredentials.Provider.BIFROST));
         gatewayHelp.managedProperty().bind(gatewayHelp.visibleProperty());
+        gatewayField.visibleProperty().bind(gatewayHelp.visibleProperty());
+        gatewayField.managedProperty().bind(gatewayField.visibleProperty());
         Runnable refreshGateway = () -> {
             cancelGatewayLookup();
             if (getScene() != null && provider.getValue() == WorkModeCredentials.Provider.BIFROST) {
@@ -160,6 +166,7 @@ final class AccountPage extends ScrollPane implements AutoCloseable {
                     : "Use the exact ID from your provider’s model list.");
             key.clear();
             model.setText(entry == null ? "" : entry.model());
+            baseUrl.setText(entry == null || entry.baseUrl() == null ? "" : entry.baseUrl());
             feedback.setText(entry == null ? "" : "Key set for this session.");
         };
         provider.setOnAction(event -> refresh.run());
@@ -168,7 +175,7 @@ final class AccountPage extends ScrollPane implements AutoCloseable {
         save.setId("account-provider-save");
         save.setOnAction(event -> {
             try {
-                credentials.set(provider.getValue(), key.getText(), model.getText());
+                credentials.set(provider.getValue(), key.getText(), model.getText(), baseUrl.getText());
                 key.clear();
                 feedback.setText("Key set for this session.");
             } catch (IllegalArgumentException invalid) {
@@ -180,6 +187,7 @@ final class AccountPage extends ScrollPane implements AutoCloseable {
         clear.setOnAction(event -> {
             credentials.clear(provider.getValue());
             key.clear();
+            baseUrl.clear();
             feedback.setText("Key cleared.");
         });
         Label note = label("Your keys are kept for this Sylph session.", "settings-description");
@@ -188,7 +196,8 @@ final class AccountPage extends ScrollPane implements AutoCloseable {
         feedback.visibleProperty().bind(feedback.textProperty().isNotEmpty());
         feedback.managedProperty().bind(feedback.visibleProperty());
         VBox card = new VBox(12, new VBox(4, title, note), providerField("Provider", provider),
-                gatewayHelp, providerField("API key", key), modelField, new FlowPane(8, 8, save, clear), feedback);
+                gatewayField, gatewayHelp, providerField("API key", key), modelField,
+                new FlowPane(8, 8, save, clear), feedback);
         card.getStyleClass().addAll("account-card", "account-provider-form");
         return card;
     }
@@ -204,7 +213,8 @@ final class AccountPage extends ScrollPane implements AutoCloseable {
         gatewayLookup = task;
         task.setOnSucceeded(event -> {
             gatewayLookup = null;
-            gatewayHelp.setText("Bifrost gateway at " + task.getValue());
+            gatewayHelp.setText(task.getValue() == null ? "Enter your company’s Bifrost base URL."
+                    : "Server gateway at " + task.getValue() + ". Leave the URL blank to use it.");
         });
         task.setOnFailed(event -> {
             gatewayLookup = null;

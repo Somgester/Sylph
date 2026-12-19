@@ -61,6 +61,8 @@ def handler_for(provider, *, provider_name="demo", effort_models=None,
                 gateway_host=None):
     if access_token is not None and not ACCESS_TOKEN.fullmatch(access_token):
         raise ValueError("SYLPH_WORK_MODE_ACCESS_TOKEN must contain 32 to 256 URL-safe characters")
+    if provider_name == "bifrost" and provider is None and access_token is None:
+        raise ValueError("Set SYLPH_WORK_MODE_ACCESS_TOKEN to use a Bifrost URL from Account Settings")
     route = "/work" if provider_name == "demo" else f"/work/{provider_name}"
     model_pattern = BIFROST_MODEL_ID if provider_name == "bifrost" else MODEL_ID
     model_overrides = dict(effort_models or {})
@@ -88,17 +90,21 @@ def handler_for(provider, *, provider_name="demo", effort_models=None,
             return True
 
         def do_GET(self):
-            if self.path != route or provider_name != "bifrost" or gateway_host is None:
+            if self.path != route or provider_name != "bifrost":
                 self.send_error(404)
                 return
             if self.local_request_allowed():
                 self.send_response(204)
-                self.send_header("X-Sylph-Bifrost-Host", gateway_host)
+                if gateway_host is not None:
+                    self.send_header("X-Sylph-Bifrost-Host", gateway_host)
+                elif provider is None:
+                    self.send_header("X-Sylph-Bifrost-URL-Input", "session")
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
 
         def do_POST(self):
-            if self.path != route:
+            session_gateway = provider_name == "bifrost" and self.path == f"{route}/session"
+            if self.path != route and not session_gateway:
                 self.send_error(404)
                 return
             if not self.local_request_allowed():
@@ -130,6 +136,21 @@ def handler_for(provider, *, provider_name="demo", effort_models=None,
                 return
 
             selected = provider
+            if session_gateway:
+                bases = self.headers.get_all("X-Sylph-Bifrost-Base-URL") or []
+                try:
+                    if len(bases) != 1 or not 1 <= len(bases[0]) <= 2048:
+                        raise ValueError("Invalid Bifrost base URL")
+                    selected = bifrost_provider(bases[0], base_url=True)
+                except ValueError:
+                    self.send_error(422, "Check the Bifrost base URL in Sylph Account Settings")
+                    return
+                if provider is not None and selected != provider:
+                    self.send_error(409, "Bifrost URL differs from the local server configuration")
+                    return
+            if selected is None:
+                self.send_error(422, "Set the Bifrost base URL in Sylph Account Settings")
+                return
             prompt = prompt.strip()
             if provider_name != "demo":
                 auth = self.headers.get_all("Authorization") or []
@@ -141,7 +162,7 @@ def handler_for(provider, *, provider_name="demo", effort_models=None,
                     self.send_error(400, "Set a provider model in Sylph Account settings")
                     return
                 model = model_overrides.get(effort, models[0]) if "effort" in data else models[0]
-                selected = partial(provider, api_key=auth[0][7:], model=model)
+                selected = partial(selected, api_key=auth[0][7:], model=model)
                 if guidance := EFFORT_GUIDANCE[effort]:
                     prompt = f"{guidance}\n\n{prompt}"
             started = monotonic()
@@ -223,8 +244,9 @@ def main():
     try:
         gateway_host = None
         if args.provider == "bifrost":
-            provider = bifrost_provider(os.environ.get("SYLPH_WORK_MODE_BIFROST_URL"))
-            gateway_host = provider.host
+            configured_url = os.environ.get("SYLPH_WORK_MODE_BIFROST_URL")
+            provider = bifrost_provider(configured_url) if configured_url is not None else None
+            gateway_host = provider.host if provider is not None else None
         else:
             provider = PROVIDERS.get(args.provider, demo_provider)
         handler = handler_for(provider, provider_name=args.provider,

@@ -190,28 +190,25 @@ python3 scripts/work-mode-server.py --provider openai --port 8766
 SYLPH_WORK_MODE_URL=http://127.0.0.1:8766/work/openai ./run.sh
 ```
 
-For Bifrost, set the full HTTPS Responses endpoint approved for your gateway
-and start the local server in Bifrost mode:
+To enter the Bifrost base URL in Sylph, start the local backend and the editor
+with the same local access token. This token is separate from your gateway key.
+For example, run these from the same shell:
 
 ```sh
-SYLPH_WORK_MODE_BIFROST_URL=https://gateway.example/openai/responses \
-  python3 scripts/work-mode-server.py --provider bifrost --port 8766
-```
-
-In a second terminal, launch Sylph against the local route:
-
-```sh
+export SYLPH_WORK_MODE_ACCESS_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+python3 scripts/work-mode-server.py --provider bifrost --port 8766 &
 SYLPH_WORK_MODE_URL=http://127.0.0.1:8766/work/bifrost ./run.sh
 ```
 
-Select **Bifrost Gateway** in Account Settings. Enter a gateway key that supports
-Bearer authentication and the exact model ID or alias, such as `fabric/coding-model`.
-Save it for this session, then run a prompt in Work Mode. The desktop sends the key
-only to the matching loopback route. The local server forwards it to the gateway
-configured at startup.
+Select **Bifrost Gateway** in Account Settings. Enter your HTTPS gateway base URL
+(for example `https://gateway.example/openai/v1`), a gateway key that supports Bearer
+authentication, and the exact model ID or alias. Sylph uses the Responses API and
+appends `/responses` to the base URL if needed. The key and URL stay in memory
+for the app session. Click **Use for this session**, then run a prompt in Work Mode.
 
-Account Settings shows the host reported by the local server. The host check
-uses no provider key and sends no prompt.
+If the server was started with `SYLPH_WORK_MODE_BIFROST_URL`, it uses that fixed
+Responses endpoint. Account Settings shows its host. Leave the base URL blank
+to use that endpoint. The host check uses no provider key or prompt.
 
 Work Mode reports rejected gateway keys, denied access, and usage limits in the
 prompt and follow-up views. It omits the gateway’s raw error response.
