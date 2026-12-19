@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 from work_mode_claude import claude_provider, claude_text
 from work_mode_gemini import gemini_provider, gemini_text
-from work_mode_openai import openai_provider, openai_text
+from work_mode_openai import bifrost_provider, openai_provider, openai_text
 from work_mode_provider_stream import decode_lines, read_events
 
 
@@ -249,6 +249,55 @@ class ProviderTest(unittest.TestCase):
             self.assertEqual(("fixture-model", "Write Java", True, False),
                              (request["model"], request["input"], request["stream"], request["store"]))
             connection.close.assert_called_once()
+
+    def test_bifrost_streams_from_the_configured_gateway_and_closes_on_cancel(self):
+        provider = bifrost_provider("https://gateway.example:8443/company/openai/responses")
+        payload = self.events(
+            {"type": "response.output_text.delta", "delta": '{"code":"int'},
+            {"type": "response.output_text.delta", "delta": ' x = 1;","explanation":"Set x."}\n'},
+            {"type": "response.completed"},
+        )
+        with patch("work_mode_provider_stream.http.client.HTTPSConnection") as connect:
+            connection = self.mock_connection(connect, payload)
+            self.assertEqual([("int x = 1;", "Set x.")],
+                             list(provider("Sample prompt", api_key="fixture-key", model="fabric/coding-model")))
+            connect.assert_called_once_with("gateway.example:8443", timeout=20)
+            method, path, body, headers = connection.request.call_args.args
+            self.assertEqual(("POST", "/company/openai/responses"), (method, path))
+            self.assertEqual("Bearer fixture-key", headers["Authorization"])
+            self.assertEqual("fabric/coding-model", json.loads(body)["model"])
+            connection.close.assert_called_once()
+
+            connection.reset_mock()
+            self.mock_connection(connect, payload)
+            lines = provider("Sample prompt", api_key="fixture-key", model="fabric/coding-model")
+            next(lines)
+            lines.close()
+            connection.close.assert_called_once()
+
+    def test_bifrost_rejects_invalid_endpoints_before_connecting(self):
+        for endpoint in (
+            None, "http://gateway.example/responses", "https://gateway.example/",
+            "https://user:secret@gateway.example/responses", "https://gateway.example/responses?key=secret",
+            "https://gateway.example/responses#fragment", "https://gateway.example:70000/responses",
+            "https://gateway.example//other.example/responses", "https://gateway.example/\nresponses",
+        ):
+            with self.subTest(endpoint=endpoint), self.assertRaisesRegex(ValueError, "full HTTPS Responses URL"):
+                bifrost_provider(endpoint)
+
+    def test_bifrost_closes_on_rejection_without_redirect_or_fallback(self):
+        provider = bifrost_provider("https://gateway.example/responses")
+        for status in (307, 401, 403, 429):
+            with self.subTest(status=status), patch("work_mode_provider_stream.http.client.HTTPSConnection") as connect:
+                connection = self.mock_connection(connect, b"")
+                response = connection.getresponse.return_value
+                response.status = status
+                response.headers["Location"] = "https://other.example/responses"
+                with self.assertRaisesRegex(ValueError, "did not return a message stream"):
+                    list(provider("Sample prompt", api_key="fixture-key", model="coding-model"))
+                connect.assert_called_once_with("gateway.example", timeout=20)
+                connection.request.assert_called_once()
+                connection.close.assert_called_once()
 
     def test_gemini_uses_candidate_text_and_skips_thought_parts(self):
         payload = self.events(

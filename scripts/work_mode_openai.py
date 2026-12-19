@@ -1,9 +1,34 @@
 """Translate OpenAI Responses API events into Work Mode code and explanations."""
 
+import re
+from functools import partial
+from urllib.parse import urlsplit
+
 from work_mode_provider_stream import SYSTEM_PROMPT, decode_lines, open_stream
 
 
 def openai_provider(prompt, *, api_key, model):
+    yield from responses_provider(prompt, api_key=api_key, model=model,
+                                  host="api.openai.com", path="/v1/responses")
+
+
+def bifrost_provider(endpoint):
+    """Bind the provider to the operator's full HTTPS Responses endpoint."""
+    invalid_endpoint = "Bifrost requires a full HTTPS Responses URL without credentials, query, or fragment"
+    if not isinstance(endpoint, str) or not re.fullmatch(r"[!-~]+", endpoint) or any(c in endpoint for c in "\\?#"):
+        raise ValueError(invalid_endpoint)
+    try:
+        url = urlsplit(endpoint)
+        port = url.port
+    except ValueError:
+        raise ValueError(invalid_endpoint) from None
+    if (url.scheme != "https" or not url.hostname or url.username is not None
+            or url.netloc.endswith(":") or port == 0 or url.path in {"", "/"} or url.path.startswith("//")):
+        raise ValueError(invalid_endpoint)
+    return partial(responses_provider, host=url.netloc, path=url.path)
+
+
+def responses_provider(prompt, *, api_key, model, host, path):
     payload = {
         "model": model,
         "instructions": SYSTEM_PROMPT,
@@ -12,7 +37,7 @@ def openai_provider(prompt, *, api_key, model):
         "stream": True,
         "store": False,
     }
-    with open_stream("api.openai.com", "/v1/responses", payload, {"Authorization": f"Bearer {api_key}"}) as events:
+    with open_stream(host, path, payload, {"Authorization": f"Bearer {api_key}"}) as events:
         yield from decode_lines(openai_text(events))
 
 
